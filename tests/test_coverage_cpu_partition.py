@@ -4,6 +4,14 @@ from gazebo.coverage_cpu_partition import coverage_cpu_partition, place_capture_
 
 
 class CoverageCpuPartitionTests(unittest.TestCase):
+    def test_dual_supervisor_preserves_mapper_and_px4(self):
+        cpus = list(range(1,17,2))
+        groups = coverage_cpu_partition(cpus, dual_supervisor=True)
+        self.assertEqual(groups, dict(gazebo=[1,3,5],mapper=[9],px4=[11,13],supervisor=[7,15]))
+        self.assertEqual(sorted(sum(groups.values(),[])),cpus)
+        with self.assertRaises(ValueError):
+            coverage_cpu_partition(cpus, dual_supervisor=True, isolate_bulk=True)
+
     def test_isolates_launcher_processes_and_respects_available_cpus(self):
         cpus = {1, 3, 5, 7, 9, 11, 13, 15}
         placement = coverage_cpu_partition(cpus)

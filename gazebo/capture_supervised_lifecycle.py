@@ -89,6 +89,8 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
         parser.add_argument("--defer-full-collection", action="store_true")
         parser.add_argument("--native-clock-reader", type=Path)
         parser.add_argument("--raw-logger-poll", action="store_true")
+        if movement or coverage_leg:
+            parser.add_argument("--dual-supervisor", action="store_true")
     if movement and getattr(observer_factory, 'async_console', False) and not coverage_leg:
         parser.add_argument("--partition-simulator-cpus", action="store_true")
     if coverage_leg:
@@ -115,6 +117,9 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
     sources += [Path("gazebo")/p for p in ("capture_supervised_lifecycle.py","supervised_lifecycle.py","supervised_offboard.py",
         "live_supervisor_observer.py","live_imu_supervisor.py","async_audit_writer.py","imu_integrity_monitor.py")]
     sources += list(map(Path,additional_sources))
+    if getattr(args, 'dual_supervisor', False):
+        sources.append(Path('gazebo/sample_supervisor_schedule.py'))
+        sources.append(Path('gazebo/udp_arrival_probe.py'))
     sources=list(dict.fromkeys(sources))
     hashes={str(p):sha(p) for p in sources}
     build=args.build.resolve()
@@ -146,9 +151,15 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
         configuration.update(logger_poll_topic='sensor_accel',
                              private_startup_sha256=hashlib.sha256(startup).hexdigest())
     cpu_partition = None
-    if getattr(args, 'partition_simulator_cpus', False) or getattr(args, 'isolate_bulk_capture', False):
+    dual = getattr(args, 'dual_supervisor', False)
+    if dual:
+        configuration['udp_arrival_probe_enabled'] = True
+    if dual and (startup is None or reader_path is None or getattr(args,'isolate_bulk_capture',False)):
+        parser.error('Dual supervision requires raw logger polling, native clock and both PX4 CPUs')
+    if dual or getattr(args, 'partition_simulator_cpus', False) or getattr(args, 'isolate_bulk_capture', False):
         from gazebo.coverage_cpu_partition import coverage_cpu_partition, place_capture_commands
-        cpu_partition = coverage_cpu_partition(os.sched_getaffinity(0), isolate_bulk=getattr(args,'isolate_bulk_capture',False))
+        cpu_partition = coverage_cpu_partition(os.sched_getaffinity(0), isolate_bulk=getattr(args,'isolate_bulk_capture',False),
+                                               dual_supervisor=dual)
         if startup is not None:
             configuration['simulator_cpu_partition'] = cpu_partition
     coverage_evidence = coverage_preflight(args, configuration) if coverage_leg else None
@@ -242,7 +253,7 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
             if hasattr(observer,"bind_owned_capture"):
                 observer.bind_owned_capture(processes,commands,env,scratch,work)
             raw=mavutil.mavlink_connection("udpin:127.0.0.1:14550",source_system=255,source_component=190)
-            if coverage_leg and args.measure_udp_arrival:
+            if dual or (coverage_leg and args.measure_udp_arrival):
                 from gazebo.udp_arrival_probe import UdpArrivalProbe
                 raw.port = observer.udp_arrival_probe = UdpArrivalProbe(raw.port)
                 capture['udp_arrival_probe_enabled'] = True
@@ -250,6 +261,13 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
             if not trial_protocol.get("allow_sitl_arming",True) and transport.allow_arming:
                 raise RuntimeError("unarmed protocol cannot use an arming-enabled transport")
             observer.transport=transport
+            if dual:
+                tasks = dict(pid=os.getpid(), px4=capture['px4_pid'], owner=transport.thread.native_id,
+                             reader=transport.clock_peer.reader.native_id,
+                             native=transport.clock_peer.process.pid)
+                tmp = output/'supervisor-tasks.tmp'
+                tmp.write_text(json.dumps(tasks))
+                tmp.rename(output/'supervisor-tasks.json')
             controller=controller_type(mavutil,transport,output,observer,args.case,scan_file=scratch/"scans.jsonl")
             if mapping_library is not None:
                 controller.mapping_library = mapping_library

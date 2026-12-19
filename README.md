@@ -34,7 +34,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.020 m |
 | Median mapping and planning time | 10.83 s |
-| Regression tests passing | 331 |
+| Regression tests passing | 335 |
 
 Results come from separate recorded experiments.
 
@@ -43,6 +43,8 @@ coverage while completing all 24 route sections and satisfying
 the sensing, timing, and flight safety checks.
 
 Full qualification under the current configuration remains open.
+The [December 19 simulation report](docs/dual-supervisor-coverage-2026-12-19.md)
+examines an odometry timeout during the fifth route section.
 
 ## System architecture
 
