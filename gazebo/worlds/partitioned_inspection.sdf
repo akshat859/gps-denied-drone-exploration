@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sdf version="1.9">
+  <world name="partitioned_inspection">
+    <physics name="sitl" type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <!-- Use the stock PX4 simulation origin for the GNSS-aided integration check. -->
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971</latitude_deg>
+      <longitude_deg>8.546164</longitude_deg>
+      <elevation>0</elevation>
+    </spherical_coordinates>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"/>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"/>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+    <light name="room_light" type="directional">
+      <direction>-0.4 0.1 -1</direction>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+    </light>
+    <model name="room">
+      <static>true</static>
+      <link name="shell">
+        <collision name="floor"><pose>5 4 -0.1 0 0 0</pose><geometry><box><size>10 8 0.2</size></box></geometry></collision>
+        <visual name="floor_visual"><pose>5 4 -0.1 0 0 0</pose><geometry><box><size>10 8 0.2</size></box></geometry></visual>
+        <collision name="west"><pose>-0.1 4 1.5 0 0 0</pose><geometry><box><size>0.2 8 3</size></box></geometry></collision>
+        <visual name="west_visual"><pose>-0.1 4 1.5 0 0 0</pose><geometry><box><size>0.2 8 3</size></box></geometry></visual>
+        <collision name="east"><pose>10.1 4 1.5 0 0 0</pose><geometry><box><size>0.2 8 3</size></box></geometry></collision>
+        <visual name="east_visual"><pose>10.1 4 1.5 0 0 0</pose><geometry><box><size>0.2 8 3</size></box></geometry></visual>
+        <collision name="south"><pose>5 -0.1 1.5 0 0 0</pose><geometry><box><size>10 0.2 3</size></box></geometry></collision>
+        <visual name="south_visual"><pose>5 -0.1 1.5 0 0 0</pose><geometry><box><size>10 0.2 3</size></box></geometry></visual>
+        <collision name="north"><pose>5 8.1 1.5 0 0 0</pose><geometry><box><size>10 0.2 3</size></box></geometry></collision>
+        <visual name="north_visual"><pose>5 8.1 1.5 0 0 0</pose><geometry><box><size>10 0.2 3</size></box></geometry></visual>
+        <collision name="ceiling"><pose>5 4 3.1 0 0 0</pose><geometry><box><size>10 8 0.2</size></box></geometry></collision>
+        <visual name="ceiling_visual"><pose>5 4 3.1 0 0 0</pose><geometry><box><size>10 8 0.2</size></box></geometry></visual>
+      </link>
+      <link name="obstacles">
+        <collision name="platform"><pose>4.5 3 0.5 0 0 0</pose><geometry><box><size>2 3 1</size></box></geometry></collision>
+        <visual name="platform_visual"><pose>4.5 3 0.5 0 0 0</pose><geometry><box><size>2 3 1</size></box></geometry><material><diffuse>0.64 0.34 0.12 1</diffuse></material></visual>
+        <collision name="partition"><pose>6.25 2.5 1.5 0 0 0</pose><geometry><box><size>0.5 5 3</size></box></geometry></collision>
+        <visual name="partition_visual"><pose>6.25 2.5 1.5 0 0 0</pose><geometry><box><size>0.5 5 3</size></box></geometry><material><diffuse>0.43 0.46 0.48 1</diffuse></material></visual>
+        <collision name="beam"><pose>3 5 2.5 0 0 0</pose><geometry><box><size>3 1 1</size></box></geometry></collision>
+        <visual name="beam_visual"><pose>3 5 2.5 0 0 0</pose><geometry><box><size>3 1 1</size></box></geometry><material><diffuse>0.2 0.39 0.65 1</diffuse></material></visual>
+      </link>
+    </model>
+  </world>
+</sdf>
