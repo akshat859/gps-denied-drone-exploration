@@ -11,10 +11,13 @@ from gazebo.check_surface_seams import replay
 
 
 def check(case):
-    name, root, library = case
+    name, root, library, shared = case
     worker.install_geometry(worker.load_geometry(library))
     gps_free_map.surface_axes = lidar_odometry.surface_axes = worker.surface_axes
     rear_seam.install()
+    if shared:
+        from gazebo import shared_verification
+        shared_verification.install()
     result = replay((name, name, root))
     folder = root/name
     rows = json.loads((folder/'checks.json').read_text())
@@ -35,15 +38,18 @@ if __name__ == '__main__':
     parser.add_argument('root',type=Path)
     parser.add_argument('library',type=Path)
     parser.add_argument('runs',nargs='+')
+    parser.add_argument('--shared-verification', action='store_true')
     args = parser.parse_args()
     args.root.mkdir()
     sources = [args.library,*Path('drone_inspection').glob('*.py'),
                *(Path('gazebo')/f'{name}.py' for name in
                  ('rear_seam','fast_mapping_worker','check_surface_seams','check_rear_seam'))]
+    if args.shared_verification:
+        sources.append(Path('gazebo/shared_verification.py'))
     pins = hashes(sources)
     (args.root/'sources.json').write_text(json.dumps(pins,indent=2))
     with ProcessPoolExecutor(max_workers=4, max_tasks_per_child=1) as pool:
-        results = list(pool.map(check, [(name,args.root,args.library) for name in args.runs]))
+        results = list(pool.map(check, [(name,args.root,args.library,args.shared_verification) for name in args.runs]))
     if hashes(sources) != pins:
         raise RuntimeError('Mapping sources changed during replay')
     (args.root/'summary.json').write_text(json.dumps([r for r,_ in results],indent=2))

@@ -104,6 +104,7 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
         parser.add_argument("--measure-interpreter-timing", action="store_true")
         parser.add_argument("--native-mapping-geometry", type=Path)
         parser.add_argument("--rear-seam", action="store_true")
+        parser.add_argument("--shared-verification", action="store_true")
         parser.add_argument("--measure-udp-arrival", action="store_true")
     args=parser.parse_args()
     os.environ["MAVLINK20"]="1"
@@ -117,6 +118,10 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
     sources += [Path("gazebo")/p for p in ("capture_supervised_lifecycle.py","supervised_lifecycle.py","supervised_offboard.py",
         "live_supervisor_observer.py","live_imu_supervisor.py","async_audit_writer.py","imu_integrity_monitor.py")]
     sources += list(map(Path,additional_sources))
+    if coverage_leg and args.shared_verification:
+        if not args.rear_seam:
+            parser.error('Shared verification requires the rear seam worker and its replay')
+        sources.append(Path('gazebo/shared_verification.py'))
     if getattr(args, 'dual_supervisor', False):
         sources.append(Path('gazebo/sample_supervisor_schedule.py'))
         sources.append(Path('gazebo/udp_arrival_probe.py'))
@@ -191,6 +196,7 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
         mapping_library = args.native_mapping_geometry.resolve(strict=True)
         capture["native_mapping_geometry_sha256"] = sha(mapping_library)
         capture["rear_seam"] = args.rear_seam
+        capture["shared_verification"] = args.shared_verification
     if cpu_partition is not None:
         capture['simulator_cpu_partition'] = cpu_partition
         os.sched_setaffinity(0, cpu_partition['supervisor'])
@@ -272,6 +278,7 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
             if mapping_library is not None:
                 controller.mapping_library = mapping_library
                 controller.rear_seam = args.rear_seam
+                controller.shared_verification = args.shared_verification
             if cpu_partition is not None:
                 controller.mapper_cpus = cpu_partition['mapper']
             if hasattr(observer,"controller"): observer.controller=controller

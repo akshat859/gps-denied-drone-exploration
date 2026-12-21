@@ -65,6 +65,8 @@ def verify_preflight(args, configuration):
         files = [args.native_mapping_geometry, *Path('drone_inspection').glob('*.py'),
                  *(Path('gazebo')/f'{name}.py' for name in
                    ('rear_seam', 'fast_mapping_worker', 'check_surface_seams', 'check_rear_seam'))]
+        if getattr(args, 'shared_verification', False):
+            files.append(Path('gazebo/shared_verification.py'))
         if {Path(k).resolve():v for k,v in recorded.items()} != {p.resolve():sha(p) for p in files}:
             raise RuntimeError('Mapping files differ from the archived rear seam replay')
         paths.append(pins)
@@ -119,6 +121,7 @@ class CoverageHover(ClockedHover):
     mapper_cpus = None
     mapping_library = None
     rear_seam = False
+    shared_verification = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -156,7 +159,8 @@ class CoverageHover(ClockedHover):
             if command[1:3] != ['-m', 'drone_inspection.registered_handoff']:
                 raise RuntimeError('Unexpected registered map worker command')
             module = 'gazebo.rear_seam_worker' if self.rear_seam else 'gazebo.fast_mapping_worker'
-            command = [command[0], '-m', module, str(self.mapping_library), *command[3:]]
+            flags = ['--shared-verification'] if self.shared_verification else []
+            command = [command[0], '-m', module, str(self.mapping_library), *flags, *command[3:]]
             return subprocess.Popen(command)
 
         # Scope the command substitution to the parent method that launches the map worker.

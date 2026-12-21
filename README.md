@@ -27,24 +27,28 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Metric | Result |
 |---|---:|
 | Historical confirmed coverage | 99.83% |
-| Best coverage with current clock checks | 98.60% |
-| Longest clock-aware route completion | 23 / 24 |
-| Confirmed coverage on that flight | 98.55% |
+| Best coverage with current clock checks | 98.71% (1,765 of 1,788 cells) |
+| Longest clock-aware route completion | 24 / 24 |
+| Confirmed coverage on that flight | 98.27% (1,757 of 1,788 cells) |
 | False-free cells on that flight | 0 |
 | Minimum extra clearance | 0.236 m |
-| Maximum path error | 0.020 m |
-| Median mapping and planning time | 10.83 s |
-| Regression tests passing | 335 |
+| Maximum path error | 0.023 m |
+| Median mapping and planning time | 12.50 s |
+| Regression tests passing | 339 |
 
-Results come from separate recorded experiments.
+The highest-coverage run under current clock checks completed 22 of
+24 sections. It landed after the planner found no further viewpoint
+within the remaining route budget. The flight passed the clock, pose
+and IMU checks with zero false-free cells. The clearance, path error
+and planning time in the table refer to the 24-section flight.
 
 The current qualification target is at least 99% confirmed
 coverage while completing all 24 route sections and satisfying
 the sensing, timing, and flight safety checks.
 
-Full qualification under the current configuration remains open.
-The [December 19 simulation report](docs/dual-supervisor-coverage-2026-12-19.md)
-examines an odometry timeout during the fifth route section.
+The [24-section simulation](docs/shared-verification-2026-12-19.md)
+passed every qualification check except final coverage. It finished
+14 cells short of the 1,771-cell minimum.
 
 ## System architecture
 
