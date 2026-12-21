@@ -32,6 +32,8 @@ class SharedVerificationTests(unittest.TestCase):
         return planner(self.start, self.free, set(), 1., .1, **dict(options, **overrides))
 
     def test_detour_keeps_original_targets_and_resume(self):
+        # The combined view is on a shortest route to the exploration goal.
+        self.previous['survey_goal_m'] = center((8, 2, 2))
         _, path, original = self.propose(plan_survey)
         self.assertEqual(path[-1], self.local)
         _, route, survey = self.propose()
@@ -40,6 +42,19 @@ class SharedVerificationTests(unittest.TestCase):
         self.assertEqual(survey['survey_original_targets'], [self.trigger])
         self.assertEqual(survey['survey_target_voxels'], [self.trigger, self.extra])
         self.assertEqual(survey['survey_full_route_distance_m'], 1.)
+
+    def test_avoid_backtracking_without_changing_the_exploration_goal(self):
+        _, route, survey = self.propose()
+        self.assertEqual(survey['survey_goal_m'], self.goal)
+        self.assertEqual(survey['survey_skipped_detour_extra_m'], 2.)
+        self.assertEqual(survey['survey_skipped_detour_goal_m'], self.shared)
+        self.assertEqual(route, self.propose(plan_survey, early_verification=False)[1])
+        self.assertNotIn('survey_resume', survey)
+
+    def test_exactly_one_extra_section_still_allows_verification(self):
+        _, route, survey = self.propose(excluded_goals={self.shared})
+        self.assertEqual(route[-1], self.local)
+        self.assertEqual(survey['survey_resume']['survey_goal_m'], self.goal)
 
     def test_followup_stays_bounded(self):
         prior = dict(survey_goal_m=self.start, survey_kind='conflicts', survey_target_voxels=[self.trigger])

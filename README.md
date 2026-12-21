@@ -27,28 +27,18 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Metric | Result |
 |---|---:|
 | Historical confirmed coverage | 99.83% |
-| Best coverage with current clock checks | 98.71% (1,765 of 1,788 cells) |
-| Longest clock-aware route completion | 24 / 24 |
-| Confirmed coverage on that flight | 98.27% (1,757 of 1,788 cells) |
+| Confirmed coverage with current clock checks | 99.22% (1,774 of 1,788 cells) |
+| Route sections completed | 24 / 24 |
 | False-free cells on that flight | 0 |
 | Minimum extra clearance | 0.236 m |
-| Maximum path error | 0.023 m |
-| Median mapping and planning time | 12.50 s |
-| Regression tests passing | 339 |
+| Maximum path error | 0.017 m |
+| Median mapping and planning time | 26.71 s |
+| Regression tests passing | 343 |
 
-The highest-coverage run under current clock checks completed 22 of
-24 sections. It landed after the planner found no further viewpoint
-within the remaining route budget. The flight passed the clock, pose
-and IMU checks with zero false-free cells. The clearance, path error
-and planning time in the table refer to the 24-section flight.
-
-The current qualification target is at least 99% confirmed
-coverage while completing all 24 route sections and satisfying
-the sensing, timing, and flight safety checks.
-
-The [24-section simulation](docs/shared-verification-2026-12-19.md)
-passed every qualification check except final coverage. It finished
-14 cells short of the 1,771-cell minimum.
+The [first qualifying simulation](docs/route-cost-2026-12-20.md)
+completed all 24 sections and passed the sensing, timing, clearance
+and landing checks. Its final map exceeded the 1,771-cell minimum by
+three cells. Repeatability across ten trials remains unverified.
 
 ## System architecture
 
@@ -154,7 +144,7 @@ and generated binaries are excluded from this repository.
 - [x] GPS-denied simulated flight
 - [x] Autonomous viewpoint selection
 - [x] Clock synchronization and fault-response testing
-- [ ] Complete a qualifying 99%+ coverage mission
+- [x] Complete a qualifying 99%+ coverage mission
 - [ ] Demonstrate repeatability across ten trials
 - [ ] Validate unfamiliar simulation layouts
 - [ ] Reduce mapping and planning latency

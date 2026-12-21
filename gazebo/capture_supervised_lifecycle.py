@@ -59,6 +59,26 @@ def raw_logger_startup(original):
     return original.replace(token, b'set LOGGER_ARGS "-p sensor_accel"')
 
 
+def wait_for_simulated_imu(original):
+    """Start the SITL MAVLink peer only after PX4 has nonzero sensor time."""
+    marker = b'\n. px4-rc.mavlink\n'
+    if original.count(marker) != 1:
+        raise ValueError("Unexpected MAVLink startup")
+    wait = b"""
+imu_checks=0
+until grep -Eq 'SUPERVISOR,P,[0-9]+,[1-9][0-9]*,4000,4000,' "$INSPECTION_STARTUP_LOG"; do
+    imu_checks=$((imu_checks + 1))
+    if [ "$imu_checks" -ge 150 ]; then
+        echo "No timed sensor_combined packet before MAVLink"
+        exit 1
+    fi
+    sleep 0.1
+done
+echo "Simulated IMU ready before MAVLink"
+"""
+    return original.replace(marker, wait + marker)
+
+
 def verify_clean_reference(directory,hashes,configuration,protocol=None):
     qualification=json.loads((directory/"qualification.json").read_text())
     if not qualification["qualification_passed"] or qualification["case"]!="clean":
@@ -89,6 +109,7 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
         parser.add_argument("--defer-full-collection", action="store_true")
         parser.add_argument("--native-clock-reader", type=Path)
         parser.add_argument("--raw-logger-poll", action="store_true")
+        parser.add_argument("--wait-for-simulated-imu", action="store_true")
         if movement or coverage_leg:
             parser.add_argument("--dual-supervisor", action="store_true")
     if movement and getattr(observer_factory, 'async_console', False) and not coverage_leg:
@@ -154,6 +175,12 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
     if getattr(args, 'raw_logger_poll', False):
         startup = raw_logger_startup((build/'runtime/etc/init.d-posix/rcS').read_bytes())
         configuration.update(logger_poll_topic='sensor_accel',
+                             private_startup_sha256=hashlib.sha256(startup).hexdigest())
+    if getattr(args, 'wait_for_simulated_imu', False):
+        if startup is None:
+            parser.error('IMU startup wait requires private raw logger startup')
+        startup = wait_for_simulated_imu(startup)
+        configuration.update(wait_for_simulated_imu=True,
                              private_startup_sha256=hashlib.sha256(startup).hexdigest())
     cpu_partition = None
     dual = getattr(args, 'dual_supervisor', False)
@@ -229,6 +256,8 @@ def main(*,protocol=None,controller_type=LifecycleHover,additional_sources=(),mo
         # Fault injection is diagnostic-only in this study. Do not inherit an
         # opt-in native relay-delay flag from the launching shell.
         env.pop("INSPECTION_RELAY_DELAY",None)
+        if getattr(args, 'wait_for_simulated_imu', False):
+            env['INSPECTION_STARTUP_LOG'] = str(scratch/'px4.log')
         env.update({"PX4_PARAM_"+name:str(value) for name,value in overrides.items()})
         capture.update(private_workdir=str(work),gz_partition=env["GZ_PARTITION"],native_relay_delay_enabled=False)
         imu_topic="/world/partitioned_inspection/model/x500_lidar_2d_0/link/base_link/sensor/imu_sensor/imu"
