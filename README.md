@@ -33,12 +33,22 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 343 |
+| Regression tests passing | 358 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
 and landing checks. Its final map exceeded the 1,771-cell minimum by
-three cells. Repeatability across ten trials remains unverified.
+three cells. In the [ten-trial repeatability study](docs/reference-series-01.md),
+four flights qualified and seven completed all 24 sections. All ten
+landed and disarmed with zero false-free cells and zero unsafe proposals.
+The ten-of-ten repeatability requirement remains open.
+An [experimental wall–floor correction](docs/floor-junction.md) recovered
+two blocked routes in replay. With below-floor exploration targets
+excluded, both follow-up flights finished all 24 sections but missed
+the coverage minimum by four cells and one cell. With buffered LiDAR
+processing, one 4108 flight stopped on a clock check and the repeat
+qualified at 99.11% with a 7.38 s median mapping and planning time.
+These experiments remain separate from the baseline.
 
 ## System architecture
 
