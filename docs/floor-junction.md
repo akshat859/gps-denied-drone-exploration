@@ -415,13 +415,11 @@ On the passing buffered 4104 flight, checkpoint 9 offered a 0.50 m
 alternative to a 14.00 m route. Only four of its seven predicted
 targets were reference-free, compared with seven of eight for the
 recorded goal. Shorter travel alone does not establish a coverage
-benefit. No alternate route was flown. Keep the live planner unchanged.
-The next comparison should test whether the current map can identify
-views that depend on a single disputed or weakly supported cell before
-the view is lost. Evaluate against passing controls and charge the
-full travel and section cost of resuming exploration.
+benefit. No alternate route was flown. The [visibility warning study](frontier-risk.md)
+then tested whether weakly supported sight lines could predict losses
+early enough to justify the cost of resuming exploration.
 
-### Reproduction
+### Reproduce the frontier replay
 
 From the repository root, use a fresh output path for each flight.
 The first command uses only that decision's map and request. The

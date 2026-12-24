@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 379 |
+| Regression tests passing | 384 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -59,6 +59,8 @@ sections five cells short. Seed 4105 reached 99.33% but stopped after
 compares the short stops with alternative verification viewpoints.
 The [frontier replay](docs/floor-junction.md#frontier-access-on-4103)
 traces why five floor cells stayed unknown on 4103.
+The [visibility warning study](docs/frontier-risk.md) tested whether
+the planner could anticipate those losses across seven recordings.
 
 ## System architecture
 
