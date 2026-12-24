@@ -161,3 +161,217 @@ and capture commands in the reproduction section. Use a new replay
 directory for the compact buffer's source hashes. Local results are
 under `output/gazebo/buffer-audit/{fresh-4108,repeat-4108}/score/`.
 Neither attempt changes the frozen ten-trial series.
+
+## Additional buffered flights
+
+We ran seeds 4104, 4105 and 4106 once each in order with the same
+buffered configuration at commit `26a20d0`. Each had failed a different
+baseline check. This targeted sample cannot establish a pass rate for
+the full reference series.
+
+| Seed | Sections | Confirmed cells | Coverage | Median mapping and planning | Result |
+|---|---:|---:|---:|---:|---|
+| 4104 | 5/24 | 1,604 | 89.71% | 8.44 s | Clock interruption |
+| 4105 | 24/24 | 1,764 | 98.66% | 7.42 s | Seven cells short |
+| 4106 | 4/24 | 1,577 | 88.20% | 7.95 s | Clock interruption, then sensor fault |
+
+All landed and disarmed with GPS unfused, zero false-free cells and
+zero unsafe proposals. Seed 4105 passed every check except the cell
+minimum. Its best checkpoint reached 1,767 cells. The final map had
+23 blocked reference cells and one unknown. Across all five buffered
+attempts so far, only the second 4108 attempt qualified.
+
+### Timing evidence
+
+The table compares consecutive native confirmation receipts spanning
+the pre-landing clock interruption with Gazebo ticks over the same
+simulation interval. One tick advances simulation time by 4 ms.
+
+| Seed | Receipt age at interruption | Native receipt gap | Gazebo ticks | Longest tick in wall time |
+|---|---:|---:|---:|---:|
+| 4104 | 101.13 ms | 141.72 ms | 2 | 122.06 ms |
+| 4106 | 101.31 ms | 160.69 ms | 19 | 11.96 ms |
+| 4108 first attempt | 100.34 ms | 139.14 ms | 15 | 10.83 ms |
+
+Only 4104 shows a single Gazebo step exceeding the 100 ms freshness
+limit. For 4106 and 4108, Gazebo advanced throughout the confirmation
+gap. On 4106, the supervisor reported invalid accelerometer and gyro
+selection 46.65 ms after the first landing command completed. This
+later fault cannot explain the earlier return to warmup. The underlying
+cause of the confirmation delays remains open.
+
+Run `python -m gazebo.inspect_clock_gap output/gazebo/buffer-audit/fresh-4106/flight`
+to compare the events. The tool retains the original audit anchor and
+reports the clock transition separately. Missing Gazebo ticks leave
+the step comparison unavailable. No flight checks or limits changed.
+
+### PX4 records and temporary storage
+
+The diagnostic also brackets the interruption using emission timestamps
+from the PX4 sensor voter and packet records in `px4.log`. The voter
+gaps were 132.40 ms for 4104, 141.50 ms for 4106 and 116.16 ms for
+4108. That places delays within the recorded PX4 activity as well as
+the clock transport. The logs alone cannot identify the cause.
+
+We repeated 4106 and 4104 in that order, once each. For the capture
+subprocess only, set `TMPDIR` to a fresh private directory under
+`/dev/shm` with more than 4 GiB available before each launch. This
+places the temporary PX4 work directory and simulator capture logs
+in RAM. Keep the final output separate and verify the work directory
+in `capture-events.json`. The buffered mapper, two rendering threads,
+CPU placement and acceptance criteria were unchanged.
+
+| Seed | Sections | Confirmed cells | Coverage | Median mapping and planning | Result |
+|---|---:|---:|---:|---:|---|
+| 4106 | 23/24 | 1,777 | 99.38% | 6.81 s | No frontier within budget |
+| 4104 | 24/24 | 1,776 | 99.33% | 6.53 s | Qualified |
+
+Both flights passed clock, pose, lifecycle and descent checks, landed
+and disarmed with GPS unfused, and had zero false-free cells or unsafe
+proposals. Between the first armed heartbeat and first landing command,
+neither returned to warmup. Maximum gaps between consecutive native
+receipts within that window were 80.50 ms for 4106 and 94.31 ms for
+4104. The latter is close to the 100 ms freshness limit. Two runs
+cannot establish whether RAM storage prevented the earlier interruptions.
+
+On 4106, all 11 remaining reference cells were blocked. At checkpoint
+24 the recorded planner had 2.50 m available. In offline searches using
+the same snapshot and increasing the budget in 0.50 m steps, the first
+proposal required 9.50 m. Allowing previously visited goals at the
+original budget yielded no route. Review earlier goal choices before
+the last section. The actual flight budget remained unchanged.
+
+Evidence is under `output/gazebo/buffer-audit/ram-{4106,4104}/`.
+These targeted follow-ups remain separate from the frozen series.
+
+## Late verification experiment
+
+The optional `--late-review` planner can add one stop in the last eight
+sections while following a retained exploration goal. It considers cells
+blocked in consecutive maps that the next planned endpoint would miss.
+The local leg is at most 1.5 m. The planner requires a predicted hold
+of at most six seconds per target, a clearance-checked onward path,
+a full section reserved for the local leg and at most 2 m added travel.
+The original goal is saved for resumption. Mapping rules are unchanged.
+
+Use `--late-review --above-floor --buffered` for both replay and capture.
+The two RAM-backed recordings add 49 checkpoints to the original 321.
+All 370 passed, with 358 proposed paths and a minimum replay clearance
+of 0.245 m. At checkpoint 17 of the earlier 4106 recording the planner
+proposed a 1.00 m local leg and 5.6 s hold for cell (2, 10, 5).
+Recorded scans cannot show the outcome of that alternate flight.
+
+The fresh 4106 flight completed 24 sections at 1,773/1,788 (99.16%),
+with a 7.24 s median mapping and planning pause. It passed all five
+checks, landed and disarmed with zero false-free cells or unsafe proposals.
+No snapshot had `survey_review_used`. The different trajectory did
+not exercise the extra stop, so its benefit remains unverified.
+Local evidence is under `output/gazebo/review-audit/`.
+
+### Follow-up flights and target retention
+
+| Configuration | Seed | Sections | Confirmed | Coverage | Median pause | Result |
+|---|---:|---:|---:|---:|---:|---|
+| Late review | 4107 | 23 | 1,773 | 99.16% | 7.45 s | No reachable frontier |
+| Late review | 4104 | 24 | 1,768 | 98.88% | 7.43 s | Three cells short |
+| Buffered control | 4107 | 21 | 1,775 | 99.27% | 7.58 s | No reachable frontier |
+
+All three passed lifecycle, clock, pose and descent checks. All landed
+and disarmed without false-free cells or unsafe proposals. The 4104 run
+never triggered late review. On 4107, checkpoint 18 selected a 0.51 m
+leg and four-second hold to inspect (11, 7, 1). Checkpoint 19 confirmed
+it free and resumed exploration. A sixth hit blocked it at checkpoint
+20 and it remained blocked at landing.
+
+Run `python3 -m gazebo.inspect_verification_retention output/gazebo/review-audit/ram-*`
+in WSL to compare target status at arrival and at the final checkpoint.
+Across three late-review flights, 33 of 36 target visits resulted in an
+immediate free classification. Of those, 32 were free at the end.
+The only extra review was the one that lost its initial gain. These
+counts include ordinary verification stops and repeated visits. They
+do not measure the causal effect of an extra stop.
+
+The control used the same RAM setup with late review off, after 321
+replays. Evidence is under `output/gazebo/control-audit/`. At checkpoint
+21 the planner chose a 0.50 m check. A separate search for distant
+conflicts found a 9.50 m route within the 10.00 m budget, but predicted
+a 51.6 s hold for one cell. At checkpoint 22 this goal needed 10.00 m
+against 7.50 m remaining. Compare useful targets that will become
+unreachable against the added travel and hold cost before changing the
+planner. Keep late review optional and the fixed mission budget intact.
+
+## Late route budget comparison
+
+Two further single attempts used the simpler RAM-backed configuration
+with above-floor planning and buffering enabled and late review disabled.
+Both used the unchanged 321-check replay manifest. Neither qualified.
+The original series remains 4/10. Local records are under
+`output/gazebo/control-audit/ram-4103` and `ram-4105`.
+
+| Seed | Sections | Confirmed | Blocked | Unknown | Matched pose sends | Max path error |
+|---|---:|---:|---:|---:|---:|---:|
+| 4103 | 24 | 1,766 (98.77%) | 17 | 5 | 11,295/11,295 | 0.021 m |
+| 4105 | 21 | 1,776 (99.33%) | 12 | 0 | 10,080/10,080 | 0.017 m |
+
+Both passed lifecycle, independent clock and pose, and descent checks.
+Both landed and disarmed with GPS unfused, zero false-free cells, zero
+unsafe proposals and 0.236 m minimum extra clearance. The five unknown
+cells on 4103 were all in the bottom layer and remained unknown from
+checkpoint 19 through landing. The target (13, 6, 0) cleared after
+checkpoint 22 and was blocked again by checkpoint 24. On 4105 the
+planner reported no frontier within budget at checkpoint 22.
+
+### Frozen-map comparison
+
+Run from the repository root in WSL with a fresh output filename.
+
+```bash
+python3 -m gazebo.inspect_verification_budget --output output/gazebo/control-audit/seven.jsonl \
+  output/gazebo/control-audit/ram-4107 output/gazebo/review-audit/ram-4107 \
+  output/gazebo/buffer-audit/ram-4106 output/gazebo/buffer-audit/ram-4104 \
+  output/gazebo/review-audit/ram-4106 output/gazebo/control-audit/ram-4103 \
+  output/gazebo/control-audit/ram-4105
+```
+
+The diagnostic considers non-transit stops from checkpoint 17 onward
+with a route of at most 1.51 m including the connector. It restores the
+recorded scan history, viewpoint diversity, pending returns, sensor yaw
+and available channels. It enumerates unvisited alternative verification
+endpoints using the planner's swept and descent checks and 729-sample
+visibility screen. It omits the selected endpoint and targets already
+assigned to the local verification. Each alternative is checked again
+from the local endpoint using one fewer section and the same map.
+The same cell may have multiple views. Counts apply only to this set of
+alternatives. No later map or evaluation geometry enters the comparison.
+
+Across 20 decisions, 247 of 1,115 alternative viewpoints fell outside
+the next budget. In all 11 cases where a verification stop lost at least
+one alternative, its predicted confirmations per second exceeded those
+of every lost alternative. The other stops either lost no alternatives
+or targeted exploration, which has no comparable verification rate.
+Even passing controls lost views. At checkpoint 23 on buffered 4104,
+22 of 43 views fell outside budget but each affected cell still had
+another listed view. The final section always consumes all remaining
+budget, including on passing flights.
+
+| Flight and checkpoint | Local rate | Best lost rate | Direct travel | Travel via stop | Onward needed / available | Local / alternative hold |
+|---|---:|---:|---:|---:|---:|---:|
+| Control 4107, 21 | 0.143 | 0.009 | 9.50 m | 10.50 m | 10.00 / 7.50 m | 4 / 51.6 s |
+| Review 4107, 22 | 0.143 | 0.019 | 7.50 m | 7.50 m | 7.00 / 5.00 m | 4 / 6.4 s |
+| Buffered 4106, 22 | Exploration | 0.020 | 7.50 m | 10.50 m | 9.00 / 5.00 m | 4 / 6.2 s |
+| Control 4103, 20 | 0.142 | 0.049 | 12.50 m | 13.50 m | 13.00 / 10.00 m | 4 / 6 s |
+| Control 4105, 21 | 0.143 | 0.018 | 8.00 m | 9.00 m | 8.50 / 7.50 m | 4 / 6.4 s |
+
+Rates use the existing estimate of six seconds per meter plus the
+endpoint hold. They omit intermediate mapping pauses and transit holds.
+On 4105 both alternative views of (11, 6, 1) were reachable directly.
+After the 0.50 m check of (19, 0, 5), the two onward routes still had
+mapped clearance but required 8.50 and 9.50 m. The local target stayed
+free through landing. Neither alternative was flown. These estimates
+cannot establish how many cells would have stayed confirmed.
+
+Keep the live policy unchanged. A useful next replay is to check when
+the five persistent unknowns on 4103 first lost reachable viewing
+positions and whether earlier exploration goals could have included
+them. Use the full live frontier for selection and reference cells only
+for retrospective scoring.

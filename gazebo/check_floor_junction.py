@@ -10,19 +10,24 @@ from gazebo.check_rear_seam import hashes
 from gazebo import check_surface_seams
 
 
-def install_mapper(library, above_floor):
+def install_mapper(library, above_floor, late_review=False):
     worker.install_geometry(worker.load_geometry(library))
     gps_free_map.surface_axes = lidar_odometry.surface_axes = worker.surface_axes
     rear_seam.install()
     shared_verification.install()
     floor_junction.install()
-    if above_floor:
+    if late_review:
+        if not above_floor:
+            raise ValueError('Late review requires above-floor planning')
+        from gazebo.late_review import review_survey
+        gps_free_map.plan_survey = review_survey
+    elif above_floor:
         from gazebo.above_floor import above_floor_survey
         gps_free_map.plan_survey = above_floor_survey
 
 
-def audit(name, root, library, above_floor=False, buffered=False):
-    install_mapper(library, above_floor)
+def audit(name, root, library, above_floor=False, buffered=False, late_review=False):
+    install_mapper(library, above_floor, late_review)
     original = check_surface_seams.build_snapshot
     try:
         if buffered:
@@ -47,7 +52,10 @@ if __name__ == '__main__':
     parser.add_argument('library', type=Path)
     parser.add_argument('--above-floor', action='store_true')
     parser.add_argument('--buffered', action='store_true')
+    parser.add_argument('--late-review', action='store_true')
     args = parser.parse_args()
+    if args.late_review and not args.above_floor:
+        parser.error('--late-review requires --above-floor')
     args.root.mkdir()
     names = [f'reference-series-01/{seed}/flight' for seed in
              (4105, 4108, 4101, 4102, 4103, 4104, 4106, 4107, 4109, 4110)]
@@ -63,10 +71,14 @@ if __name__ == '__main__':
         sources.append(Path('gazebo/above_floor.py'))
     if args.buffered:
         sources.append(Path('gazebo/beam_buffer.py'))
+    if args.late_review:
+        names = ['buffer-audit/ram-4106/flight', 'buffer-audit/ram-4104/flight'] + names
+        sources.append(Path('gazebo/late_review.py'))
     pins = hashes(sources)
     (args.root/'sources.json').write_text(json.dumps(pins, indent=2))
     with ProcessPoolExecutor(max_workers=4, max_tasks_per_child=1) as pool:
-        jobs = [pool.submit(audit, name, args.root, args.library, args.above_floor, args.buffered)
+        jobs = [pool.submit(audit, name, args.root, args.library, args.above_floor, args.buffered,
+                            args.late_review)
                 for name in names]
         results = [job.result() for job in as_completed(jobs)]
     if hashes(sources) != pins:

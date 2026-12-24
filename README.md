@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 358 |
+| Regression tests passing | 374 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -48,7 +48,15 @@ excluded, both follow-up flights finished all 24 sections but missed
 the coverage minimum by four cells and one cell. With buffered LiDAR
 processing, one 4108 flight stopped on a clock check and the repeat
 qualified at 99.11% with a 7.38 s median mapping and planning time.
-These experiments remain separate from the baseline.
+In three further buffered flights, two stopped on clock checks and
+one completed all sections seven cells short. With temporary logs in
+RAM, both follow-up flights passed timing. Seed 4104 qualified at
+99.33% and seed 4106 finished one section short at 99.38%. These
+experiments remain separate from the baseline. Two more RAM-backed
+comparisons missed different requirements. Seed 4103 completed 24
+sections five cells short. Seed 4105 reached 99.33% but stopped after
+21 sections. The [late route analysis](docs/floor-junction.md#late-route-budget-comparison)
+compares the short stops with alternative verification viewpoints.
 
 ## System architecture
 
