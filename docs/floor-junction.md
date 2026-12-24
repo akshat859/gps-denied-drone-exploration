@@ -370,8 +370,68 @@ mapped clearance but required 8.50 and 9.50 m. The local target stayed
 free through landing. Neither alternative was flown. These estimates
 cannot establish how many cells would have stayed confirmed.
 
-Keep the live policy unchanged. A useful next replay is to check when
-the five persistent unknowns on 4103 first lost reachable viewing
-positions and whether earlier exploration goals could have included
-them. Use the full live frontier for selection and reference cells only
-for retrospective scoring.
+## Frontier access on 4103
+
+All five persistent unknown cells had predicted views at checkpoints
+13 and 14. None was selected as an exploration target. Two distinct
+changes explain why the planner could no longer target them later.
+
+| Floor cells | Last opportunity | What changed |
+|---|---|---|
+| (9, 2, 0) and (10, 2, 0) | Checkpoint 14, with 10 and 4 eligible viewpoints | At 15, cell (9, 2, 1) became blocked. Removing it alone from the old free set eliminated every predicted sight line to both cells. |
+| (8, 2, 0), (10, 0, 0) and (11, 0, 0) | Checkpoint 20, with 3, 21 and 1 eligible viewpoints | At 21, the nearest unvisited viewpoints required 12.50, 11.00 and 12.00 m against 10.00 m remaining. |
+
+The visibility test holds the earlier endpoints, heading and channel
+mask fixed and removes one lost free cell at a time. It explains the
+prediction change. It cannot establish whether a physical obstacle
+occupied that cell. The flight followed a retained exploration goal at
+14 and made a second verification attempt at 20.
+
+### Shorter exploration goals
+
+Across the same seven recordings as the late route comparison, the
+offline search evaluated 164 decisions, including 46 new exploration
+goals. At each new goal with at least two targets it compared the
+shortest unvisited route predicting at least the recorded target count
+minus one. Ties favor higher gain. The search used the full nonnegative
+frontier and the recorded LiDAR model, with no reference geometry.
+
+Twelve shorter alternatives met that rule. A separate scorer checked
+the proposed route and an onward route to the original goal on the
+same frozen map. All twelve pairs fit the remaining budget and passed
+the swept, descent and independent geometry checks. Minimum extra
+clearance was 0.250 m rounded. Eleven pairs required more conservative
+route sections than going directly to the original goal.
+
+At checkpoint 12 on 4103 the selected route was 13.50 m to eight
+predicted targets. A 3.50 m route to (2.75, 1.75, 2.25) m predicted
+seven different targets, including (8, 2, 0) and (9, 2, 0). Each
+target set contained seven reference-free cells in retrospective
+scoring. Continuing from the alternative to the original goal would
+require another 13.00 m. The pair used eight of 13 available sections
+in the conservative budget calculation, versus six directly.
+
+On the passing buffered 4104 flight, checkpoint 9 offered a 0.50 m
+alternative to a 14.00 m route. Only four of its seven predicted
+targets were reference-free, compared with seven of eight for the
+recorded goal. Shorter travel alone does not establish a coverage
+benefit. No alternate route was flown. Keep the live planner unchanged.
+The next comparison should test whether the current map can identify
+views that depend on a single disputed or weakly supported cell before
+the view is lost. Evaluate against passing controls and charge the
+full travel and section cost of resuming exploration.
+
+### Reproduction
+
+From the repository root, use a fresh output path for each flight.
+The first command uses only that decision's map and request. The
+second scores stored choices. The third uses the following snapshot
+only for retrospective diagnosis.
+
+```bash
+flight=output/gazebo/control-audit/ram-4103/flight
+records=output/gazebo/control-audit/access-control-audit-ram-4103.jsonl
+python3 -m gazebo.inspect_frontier_access "$flight" --output "$records"
+python3 -m gazebo.score_frontier_access "$flight" "$records"
+python3 -m gazebo.score_frontier_access "$flight" "$records" --lost-views
+```
