@@ -97,7 +97,6 @@ python3 -m gazebo.score_frontier_risk "$root/risk-transit.jsonl" "$root" \
   --output "$root/transit-score.jsonl"
 ```
 
-The next question is whether a route can verify a disputed cell that
-blocks several views and then recover those views within the budget.
-Start with recorded verification outcomes and require evidence that
-clearance persists before considering a live change.
+The [verification replay](verification-access.md) checks whether clearing
+a disputed cell can restore multiple views and measures the cost of
+visiting those viewpoints before resuming exploration.
