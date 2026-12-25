@@ -90,10 +90,9 @@ remained. This addresses at most one of the five missing cells needed
 to qualify through the identified sight lines. Actual confirmation
 would require fresh measurements and route revalidation.
 
-The next useful test is to compare **existing verification stops**
-with equally short alternatives that preserve their target set and
-hold time. Check whether any alternative also observes other unresolved
-cells without consuming another section.
+The [verification viewpoint experiment](verification-view.md) compares
+existing stops with equal-length alternatives that preserve their targets
+and hold time while adding predicted frontier views.
 
 ## Reproduce
 

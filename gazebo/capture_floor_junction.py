@@ -8,10 +8,11 @@ import sys
 from types import SimpleNamespace
 
 from gazebo import capture_clocked_coverage as base
-from gazebo.check_floor_junction import hashes, install_mapper
+from gazebo.check_floor_junction import VIEW_RUNS, hashes, install_mapper
 
 
-def verify_replays(root, args, config, above_floor=False, buffered=False, late_review=False):
+def verify_replays(root, args, config, above_floor=False, buffered=False, late_review=False,
+                   verification_view=False):
     if not (args.shared_verification and args.rear_seam and args.native_mapping_geometry):
         raise ValueError('Requires the shared verification and rear seam configuration')
     evidence = base.verify_preflight(args, config)
@@ -26,12 +27,16 @@ def verify_replays(root, args, config, above_floor=False, buffered=False, late_r
         files.append(Path('gazebo/beam_buffer.py'))
     if late_review:
         files.append(Path('gazebo/late_review.py'))
+    if verification_view:
+        files.append(Path('gazebo/verification_view.py'))
     if hashes(files) != json.loads(pins.read_text()):
         raise ValueError('Junction replay source mismatch')
     expected = {f'reference-series-01/{seed}/flight': n for seed, n in
                 enumerate((25, 25, 25, 24, 10, 25, 25, 21, 25, 25), 4101)}
     if late_review:
         expected.update({'buffer-audit/ram-4106/flight': 24, 'buffer-audit/ram-4104/flight': 25})
+    if verification_view:
+        expected.update(VIEW_RUNS)
     pending = {(name, i) for name, count in expected.items() for i in range(1, count+1)}
     pending.update((r['run'], r['checkpoint']) for r in
                    map(json.loads, args.map_replay.read_text().splitlines()))
@@ -49,6 +54,7 @@ class JunctionHover(base.CoverageHover):
     above_floor = False
     buffered = False
     late_review = False
+    verification_view = False
 
     def fly_registered_leg(self, *args, **kwargs):
         def start_mapper(command):
@@ -57,6 +63,8 @@ class JunctionHover(base.CoverageHover):
             flags = ['--above-floor'] if self.above_floor else []
             if self.late_review:
                 flags.append('--late-review')
+            if self.verification_view:
+                flags.append('--verification-view')
             if self.buffered:
                 flags.append('--buffered')
             return subprocess.Popen([command[0], '-m', 'gazebo.capture_floor_junction',
@@ -95,7 +103,10 @@ def worker():
     late_review = sys.argv[1:2] == ['--late-review']
     if late_review:
         sys.argv.pop(1)
-    install_mapper(library, above_floor, late_review)
+    verification_view = sys.argv[1:2] == ['--verification-view']
+    if verification_view:
+        sys.argv.pop(1)
+    install_mapper(library, above_floor, late_review, verification_view)
     if sys.argv[1:2] == ['--buffered']:
         return buffered_worker(sys.argv[2:])
     runpy.run_module('drone_inspection.registered_handoff', run_name='__main__')
@@ -108,27 +119,35 @@ elif __name__ == '__main__':
     parser.add_argument('--junction-replays', required=True, type=Path)
     parser.add_argument('--above-floor', action='store_true')
     parser.add_argument('--buffered', action='store_true')
-    parser.add_argument('--late-review', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--late-review', action='store_true')
+    mode.add_argument('--verification-view', action='store_true')
     options, remaining = parser.parse_known_args()
     if options.late_review and not options.above_floor:
         parser.error('--late-review requires --above-floor')
+    if options.verification_view and not options.above_floor:
+        parser.error('--verification-view requires --above-floor')
     sys.argv[1:] = remaining
     JunctionHover.above_floor = options.above_floor
     JunctionHover.buffered = options.buffered
     JunctionHover.late_review = options.late_review
+    JunctionHover.verification_view = options.verification_view
     extra = ('gazebo/above_floor.py',) if options.above_floor else ()
     if options.buffered:
         extra += ('gazebo/beam_buffer.py',)
     if options.late_review:
         extra += ('gazebo/late_review.py',)
+    if options.verification_view:
+        extra += ('gazebo/verification_view.py',)
     base.main(protocol=dict(base.MISSION, floor_junction=True, above_floor=options.above_floor,
-                            buffered=options.buffered, late_review=options.late_review), controller_type=JunctionHover,
+                            buffered=options.buffered, late_review=options.late_review,
+                            verification_view=options.verification_view), controller_type=JunctionHover,
               observer_factory=base.CoverageObserver, transport_factory=base.OwnerClockTransport,
               cases=('clean',), parameter_overrides=base.OVERRIDES,
               additional_logger_topics=('timesync_status',), coverage_leg=base.EAST_WALL_TRIAL,
               coverage_preflight=lambda args, config: verify_replays(
                   options.junction_replays, args, config, options.above_floor, options.buffered,
-                  options.late_review),
+                  options.late_review, options.verification_view),
               additional_sources=extra + tuple('gazebo/'+name for name in (
                   'capture_floor_junction.py', 'floor_junction.py', 'check_floor_junction.py',
                   'capture_clocked_coverage.py', 'analyze_heading_startup.py', 'capture_clocked_hover.py',
