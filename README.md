@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 395 |
+| Regression tests passing | 405 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -68,6 +68,9 @@ An [optional verification viewpoint change](docs/verification-view.md)
 found extra predicted views at four replay checkpoints. It did not
 trigger on either fresh flight. Seed 4110 qualified at 99.11% and
 4103 finished at 96.09%. The option remains experimental.
+The [nearby waypoint experiment](docs/nearby-exploration.md) changed
+nine replay decisions. Neither fresh flight selected a substitute.
+Seed 4103 finished one cell short and 4105 stopped on a clock check.
 
 ## System architecture
 

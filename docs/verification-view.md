@@ -84,10 +84,9 @@ exploration route predicted ten cells, five still unknown at landing.
 The planner selected a three-target verification and then a follow-up.
 The late alternative alone cannot account for the shortfall.
 
-The next comparison should test earlier exploration choices across
-both passing and failing flights. Compare the best one-section view
-with a distant goal using predicted gain, travel and sections needed
-to resume. Keep reference cells out of the selection rule.
+The [nearby waypoint comparison](nearby-exploration.md) tests earlier
+exploration choices across passing and failing flights, including the
+cost of continuing to the original goal.
 
 ## Reproduction
 

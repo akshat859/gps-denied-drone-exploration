@@ -1,6 +1,6 @@
 import unittest
 
-from gazebo.inspect_clock_gap import gazebo_steps, interval, prelanding_clock, px4_intervals
+from gazebo.inspect_clock_gap import admission_timing, gazebo_steps, interval, prelanding_clock, px4_intervals
 
 
 def receipt(host, sent, sim_us, seq):
@@ -13,6 +13,21 @@ def tick(sim, real):
 
 
 class ClockGapTests(unittest.TestCase):
+    def test_admission_age_precedes_warmup_and_uses_only_matched_anchor(self):
+        rejection = dict(kind='clock_admission_rejected', name='route_entry',
+                         checked_host_ns=110_000_000, native=dict(received_ns=9_000_000))
+        warmup = dict(kind='clock_transport_qualification_changed', previous='OPEN',
+                      current='WARMUP', checked_host_ns=150_000_000)
+        land = dict(kind='command_api_completed', command=21, observed_host_ns=154_000_000)
+        admissions = {}
+        _, stop, end = prelanding_clock([rejection, warmup, land], admissions=admissions)
+        self.assertEqual(stop, 150_000_000)
+        self.assertIsNone(admission_timing(admissions, stop, end))
+        timing = admission_timing(admissions, 110_000_000, end)
+        self.assertEqual(timing['receipt_age_ms'], 101.)
+        self.assertEqual(timing['to_land_completion_ms'], 44.)
+        self.assertIsNone(admission_timing(admissions, 110_000_000, end + 300_000_000))
+
     def test_px4_streams_bracket_stop_independently(self):
         rows = ['PX4 startup', 'SUPERVISOR,V,1000000,4000,0,0',
                 'SUPERVISOR,P,2000000,4000,4000,4000',

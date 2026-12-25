@@ -47,7 +47,7 @@ def gazebo_steps(rows, start, end):
     return dict(ticks=len(steps), max_tick_wall_ms=max(steps), total_wall_ms=sum(steps))
 
 
-def prelanding_clock(rows):
+def prelanding_clock(rows, *, admissions=None):
     """Keep the clock event preceding the first landing, even if a fault follows."""
     latest = None
     for row in rows:
@@ -56,11 +56,25 @@ def prelanding_clock(rows):
             latest = ('clock_transport_returned_to_warmup', row['checked_host_ns'])
         elif row['kind'] == 'clock_admission_rejected':
             latest = ('clock_admission_rejected', row['checked_host_ns'])
+            if admissions is not None:
+                admissions[row['checked_host_ns']] = row
         elif row['kind'] == 'command_api_completed' and row['command'] == 21:
             land = row['observed_host_ns']
             if latest and 0 <= land - latest[1] <= 250_000_000:
                 return (*latest, land)
             break
+
+
+def admission_timing(admissions, anchor, land):
+    """Keep the rejected command's actual clock sample separate from later warmup."""
+    row = admissions.get(anchor)
+    if not row or not 0 <= land - anchor <= 250_000_000:
+        return None
+    native = row.get('native') or {}
+    received = native.get('received_ns')
+    return dict(name=row.get('name'), checked_host_ns=anchor,
+                receipt_age_ms=None if received is None else (anchor - received) / 1e6,
+                to_land_completion_ms=(land - anchor) / 1e6)
 
 
 def px4_intervals(lines, stop):
@@ -84,11 +98,14 @@ def px4_intervals(lines, stop):
 
 def inspect(run):
     report = audit(run)
-    clock = prelanding_clock(events(run / 'live-events.jsonl'))
+    admissions = {}
+    clock = prelanding_clock(events(run / 'live-events.jsonl'), admissions=admissions)
     result = dict(audit_anchor=report['anchor'], audit_host_ns=report['stop_host_ns'])
     if not clock:
         return result
     reason, stop, land = clock
+    if report['anchor'] == 'clock_admission_rejected':
+        result['admission'] = admission_timing(admissions, report['stop_host_ns'], land)
     gap = interval(json.loads((run / 'native-clock-records.json').read_text()), stop)
     steps = gazebo_steps(events(run / 'gazebo-clock.log'), gap['start_sim_ns'], gap['end_sim_ns'])
     with (run / 'px4.log').open(errors='replace') as console:

@@ -18,20 +18,51 @@ VIEW_RUNS = {
 }
 
 
-def install_mapper(library, above_floor, late_review=False, verification_view=False):
+NEARBY_RUNS = {
+    'verification-view-audit/ram-4103/flight': 25,
+    'verification-view-audit/ram-4110/flight': 25,
+    **VIEW_RUNS,
+}
+
+
+def planner_inputs(late_review, verification_view, nearby):
+    if sum((late_review, verification_view, nearby)) > 1:
+        raise ValueError('Choose one experimental planner')
+    if nearby:
+        return NEARBY_RUNS, [Path('gazebo/nearby_exploration.py')]
+    if verification_view:
+        return VIEW_RUNS, [Path('gazebo/verification_view.py')]
+    if late_review:
+        return ({'buffer-audit/ram-4106/flight': 24, 'buffer-audit/ram-4104/flight': 25},
+                [Path('gazebo/late_review.py')])
+    return {}, []
+
+
+def planner_flags(parser):
+    parser.add_argument('--above-floor', action='store_true')
+    parser.add_argument('--buffered', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--late-review', action='store_true')
+    mode.add_argument('--verification-view', action='store_true')
+    mode.add_argument('--nearby', action='store_true')
+
+
+def install_mapper(library, above_floor, late_review=False, verification_view=False, nearby=False):
+    _, sources = planner_inputs(late_review, verification_view, nearby)
+    if sources and not above_floor:
+        raise ValueError('Experimental planners require above-floor planning')
     worker.install_geometry(worker.load_geometry(library))
     gps_free_map.surface_axes = lidar_odometry.surface_axes = worker.surface_axes
     rear_seam.install()
     shared_verification.install()
     floor_junction.install()
-    if verification_view:
-        if not above_floor or late_review:
-            raise ValueError('Verification view requires above-floor planning without late review')
+    if nearby:
+        from gazebo.nearby_exploration import nearby_survey
+        gps_free_map.plan_survey = nearby_survey
+    elif verification_view:
         from gazebo.verification_view import verification_view_survey
         gps_free_map.plan_survey = verification_view_survey
     elif late_review:
-        if not above_floor:
-            raise ValueError('Late review requires above-floor planning')
         from gazebo.late_review import review_survey
         gps_free_map.plan_survey = review_survey
     elif above_floor:
@@ -39,8 +70,9 @@ def install_mapper(library, above_floor, late_review=False, verification_view=Fa
         gps_free_map.plan_survey = above_floor_survey
 
 
-def audit(name, root, library, above_floor=False, buffered=False, late_review=False, verification_view=False):
-    install_mapper(library, above_floor, late_review, verification_view)
+def audit(name, root, library, above_floor=False, buffered=False, late_review=False,
+          verification_view=False, nearby=False):
+    install_mapper(library, above_floor, late_review, verification_view, nearby)
     original = check_surface_seams.build_snapshot
     try:
         if buffered:
@@ -63,16 +95,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('library', type=Path)
-    parser.add_argument('--above-floor', action='store_true')
-    parser.add_argument('--buffered', action='store_true')
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--late-review', action='store_true')
-    mode.add_argument('--verification-view', action='store_true')
+    planner_flags(parser)
     args = parser.parse_args()
-    if args.late_review and not args.above_floor:
-        parser.error('--late-review requires --above-floor')
-    if args.verification_view and not args.above_floor:
-        parser.error('--verification-view requires --above-floor')
+    runs, extra = planner_inputs(args.late_review, args.verification_view, args.nearby)
+    if extra and not args.above_floor:
+        parser.error('experimental planners require --above-floor')
     args.root.mkdir()
     names = [f'reference-series-01/{seed}/flight' for seed in
              (4105, 4108, 4101, 4102, 4103, 4104, 4106, 4107, 4109, 4110)]
@@ -88,17 +115,13 @@ if __name__ == '__main__':
         sources.append(Path('gazebo/above_floor.py'))
     if args.buffered:
         sources.append(Path('gazebo/beam_buffer.py'))
-    if args.late_review:
-        names = ['buffer-audit/ram-4106/flight', 'buffer-audit/ram-4104/flight'] + names
-        sources.append(Path('gazebo/late_review.py'))
-    if args.verification_view:
-        names = list(VIEW_RUNS) + names
-        sources.append(Path('gazebo/verification_view.py'))
+    names = list(runs) + names
+    sources.extend(extra)
     pins = hashes(sources)
     (args.root/'sources.json').write_text(json.dumps(pins, indent=2))
     with ProcessPoolExecutor(max_workers=4, max_tasks_per_child=1) as pool:
         jobs = [pool.submit(audit, name, args.root, args.library, args.above_floor, args.buffered,
-                            args.late_review, args.verification_view)
+                            args.late_review, args.verification_view, args.nearby)
                 for name in names]
         results = [job.result() for job in as_completed(jobs)]
     if hashes(sources) != pins:
