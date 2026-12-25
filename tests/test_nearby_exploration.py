@@ -6,6 +6,7 @@ from unittest.mock import patch
 from drone_inspection.registered_handoff import leg_envelope_confirmed
 from gazebo.audit_nearby_exploration import audit
 from gazebo.check_floor_junction import planner_inputs
+from gazebo.inspect_nearby_threshold import compare
 from gazebo.nearby_exploration import forecast, nearby_survey
 
 
@@ -42,6 +43,22 @@ class NearbyTests(unittest.TestCase):
         self.assertEqual(m['survey_full_route_distance_m'], 8.)
         self.assertEqual((m['survey_direct_sections'], m['survey_nearby_sections']), (3, 4))
         self.assertEqual(self.survey['survey_full_route_distance_m'], 6.)
+
+    def test_offline_screen_isolation_preserves_cost_and_live_decision(self):
+        snapshot = dict(self.survey, free=self.free, blocked=[], position_m=self.start,
+                        path_m=self.original[1], survey_goal_budget_m=12.5)
+        request = dict(remaining_route_sections=5, visited_goals=[])
+        with patch('gazebo.inspect_nearby_threshold.viewpoint_model') as model:
+            model.return_value.visible.side_effect = self.options['view_model']
+            self.assertFalse(compare(snapshot, request)[0]['screened'])
+            self.views[self.local] = set(sorted(self.near)[:2])
+            self.far.add((16, 4, 0))
+            self.assertIs(self.decide(), self.original)
+            result = compare(snapshot, request)[0]
+            self.assertTrue(result['screened'])
+            self.assertEqual(result['gain'], [5, 7])
+            self.views[self.local] = {(0, 6, 1)}
+            self.assertIsNone(compare(snapshot, request))
 
     def test_onward_budget_is_reserved_independently(self):
         self.options['max_goal_distance_m'] = 7.5

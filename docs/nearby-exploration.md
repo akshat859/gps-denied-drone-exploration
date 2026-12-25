@@ -86,12 +86,46 @@ cells against twelve at the endpoint and would add two sections.
 
 Seed 4105 at decision 13 predicted three local cells against eleven at
 the endpoint. It failed the half-gain screen even though the full
-route forecast improved from 12 to 16. A useful next replay is to
-isolate that screen's effect while keeping travel, rate, section,
-clearance and timing checks fixed.
+route forecast improved from 12 to 16.
 
-The 4105 controller rejected entry to section 23 when its native
-confirmation was 100.233 wall ms old against a 100 ms limit. The clock
+## Isolating the half-gain rule
+
+We checked the ten reference and ten RAM-backed recordings using the
+rebuilt nearby maps, then both fresh flights using their captured maps.
+Skipping only the half-gain rule admitted eight additional proposals.
+All passed the recorded envelope, section and travel checks with at
+least 0.249 m extra clearance. Each row starts from an independent
+snapshot. The existing nine substitutions were skipped.
+
+| Recording | Decision | Local / goal | Direct → proposed cells | Extra m | Extra sections | Added targets missing at finish |
+|---|---:|---:|---:|---:|---:|---:|
+| Verification view 4103 | 16 | 1 / 7 | 8 → 9 | 1 | 1 | 1 |
+| Control 4107 | 4 | 16 / 43 | 59 → 62 | 0 | 0 | 0 |
+| Review 4107 | 9 | 4 / 13 | 15 → 16 | 0 | 0 | 0 |
+| Reference 4101 | 17 | 1 / 3 | 3 → 4 | 1 | 1 | 0 |
+| Reference 4102 | 10 | 2 / 7 | 7 → 9 | 1 | 1 | 0 |
+| Reference 4106 | 14 | 2 / 8 | 9 → 11 | 0 | 1 | 0 |
+| Reference 4109 | 12 | 5 / 13 | 17 → 21 | 3 | 1 | 1 |
+| Nearby 4105 | 13 | 3 / 11 | 12 → 16 | 3 | 1 | 1 |
+
+The last column intersects newly predicted cells with reference-free
+cells absent from the original final free map. Geometry and final maps
+enter only after route selection. No lost prediction intersected that
+missing set. Three changes affect already passing flights (reference
+4101, 4102 and 4109). Neither zero-cost change targeted a missing cell.
+Nearby 4103 still had no substitute. Keep the screen for now. There are
+no scans along these alternatives to establish a coverage improvement.
+
+Using original maps throughout also yielded eight screened proposals,
+with 4101 changing to decision 9. Historical goals can differ from the
+rebuilt planner's goals. Filter on `screened` when comparing these runs.
+
+## Clock checks during the mission
+
+The 4105 controller rejected entry to section 23 when the native send
+and peer timestamps were 100.369 and 100.438 wall ms old, both beyond
+100 ms. Source advance age was 86.986 ms. Receipt age was 100.233 ms
+against a separate 250 ms silence limit. The clock
 transport returned to warmup later, at a receipt age of 139.741 ms.
 The LAND API completed 44.102 ms after rejection. The encompassing
 native receipt gap was 145.317 ms. Gazebo advanced 15 ticks over
@@ -99,7 +133,37 @@ native receipt gap was 145.317 ms. Gazebo advanced 15 ticks over
 single long Gazebo tick in that interval but does not identify the
 cause. The independent clock and pose report failed its prerequisite
 for a qualified lifecycle. All pose sends matched. Preserve the timing
-limit and investigate the confirmation gap separately.
+limit.
+
+The PX4 voter interval at warmup lasted only 8.10 ms. Looking across
+the full native send interval revealed a 111.94 ms voter gap and a
+111.80 ms packet gap. The voter advanced just 4 ms in simulation time.
+The next timing experiment should trace PX4 scheduling and clock
+delivery during the pause. The evidence does not establish where it began.
+
+The table compares native send age immediately before replacement
+(clipped at first LAND completion) with ages recorded at actual wire
+admissions. All values are wall milliseconds from gate opening onward.
+Rejected attempts are separate from the two admitted columns.
+
+| Recording | Peak age | Oldest pose admission | Oldest mission admission |
+|---|---:|---:|---:|
+| Nearby RAM 4105 | 158.99 | 60.25 | 85.71 |
+| Buffered fresh 4104 | 118.72 | 92.16 | 95.86 |
+| Buffered fresh 4106 | 110.06 | 49.80 | 91.94 |
+| Buffered fresh 4108 | 109.22 | 81.02 | 86.34 |
+| Floor fresh 4105 | 113.16 | 63.29 | 97.19 |
+| Nearby RAM 4103 | 81.60 | 64.58 | 81.49 |
+| Buffered RAM 4104 | 94.38 | 67.26 | 93.19 |
+| Review RAM 4106 | 73.34 | 73.26 | 63.43 |
+| Verification view RAM 4110 | 73.28 | 67.55 | 52.65 |
+| Reference 4101 | 104.35 | 86.20 | 68.67 |
+
+Reference 4101 passed despite a peak over 100 ms. Nearby 4105's
+largest gap occurred earlier than the rejection and included a
+137.28 ms Gazebo tick. Floor 4105 rejected odometry with a native age
+of 111.19 ms while the peer age was just 13.53 ms. A mission peak
+alone cannot identify the failed check or a common cause.
 
 ## Reproduction
 
@@ -112,6 +176,14 @@ python3 -m gazebo.check_floor_junction --above-floor --buffered --nearby \
   output/gazebo/fast-mapping-audit-2026-12-09/_fast_mapping_geometry.cpython-312-x86_64-linux-gnu.so
 python3 -m gazebo.audit_nearby_exploration NEW_REPLAY_DIRECTORY
 python3 -m gazebo.inspect_clock_gap output/gazebo/local-exploration-audit/ram-4105/flight
+python3 -m gazebo.inspect_clock_gap --mission-peak output/gazebo/local-exploration-audit/ram-4105/flight
+python3 -m gazebo.inspect_nearby_threshold --replay-root NEW_REPLAY_DIRECTORY \
+  output/gazebo/reference-series-01/41{01..10}/flight \
+  output/gazebo/control-audit/ram-{4103,4105,4107}/flight \
+  output/gazebo/buffer-audit/ram-{4104,4106}/flight \
+  output/gazebo/review-audit/ram-{4104,4106,4107}/flight \
+  output/gazebo/verification-view-audit/ram-{4103,4110}/flight
+python3 -m gazebo.inspect_nearby_threshold output/gazebo/local-exploration-audit/ram-{4103,4105}/flight
 ```
 
 The audit prints one JSON record per substitution. It also accepts a
