@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 410 |
+| Regression tests passing | 415 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -69,11 +69,17 @@ found extra predicted views at four replay checkpoints. It did not
 trigger on either fresh flight. Seed 4110 qualified at 99.11% and
 4103 finished at 96.09%. The option remains experimental.
 The [nearby waypoint experiment](docs/nearby-exploration.md) changed
-nine replay decisions. Neither fresh flight selected a substitute.
+nine replay decisions. Neither initial flight selected a substitute.
 Seed 4103 finished one cell short and 4105 stopped on a clock check.
+A [traced repeat of 4105](docs/nearby-exploration.md#traced-repeat-of-4105)
+used two nearby waypoints and qualified with 1,777/1,788 cells (99.38%).
+This is one passing comparison flight. The frozen series remains at 4/10.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.
+The [clock delivery trace](docs/nearby-exploration.md#clock-delivery-across-processes)
+shows that the independent Gazebo clock reader paused alongside PX4
+on 4105 and continued receiving updates on two other clock stops.
 
 ## System architecture
 

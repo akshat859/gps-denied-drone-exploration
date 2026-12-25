@@ -82,12 +82,38 @@ def audit(m, request, room, obstacles, reference):
                 lost_reference=sorted((baseline - proposed) & reference))
 
 
-def inspect(root):
+def follow_up(maps, handoff, groups):
+    """Track forecast differences on a completed leg and subsequent recorded maps."""
+    current, *later = maps
+    if (not later or handoff['outcome'] != 'completed'
+            or handoff['handoff_ns'] != current['time_ns']
+            or not handoff['segments']
+            or handoff['segments'][-1]['target_enu_m'] != current['path_m'][-1]
+            or any(a['time_ns'] >= b['time_ns'] for a, b in zip(maps, later))):
+        raise ValueError('Expected a matching completed waypoint and later maps')
+    free = [set(map(tuple, m['free'])) for m in later]
+    result = {}
+    for name, cells in groups.items():
+        targets = set(map(tuple, cells))
+        if targets.intersection(map(tuple, current['free'])):
+            raise ValueError('Forecast includes previously confirmed cells')
+        result[name] = dict(next_free=sorted(targets & free[0]),
+                            last_free=sorted(targets & free[-1]),
+                            continuously_free=sorted(targets.intersection(*free)))
+    return result
+
+
+def inspect(root, leg_report=None):
     room, obstacles = read_room(Path('gazebo/worlds/partitioned_inspection.sdf'))
     reference = free_voxels(room, obstacles)
     files = sorted(root.rglob('handoff_map-*.json'))
     if not files:
         raise ValueError('No saved maps')
+    if leg_report:
+        expected = [root / f'handoff_map-{i:02}.json' for i in range(1, len(files) + 1)]
+        if files != expected or not (root / 'handoff_request-01.json').exists():
+            raise ValueError('Follow-up requires a single uninterrupted captured flight')
+        legs = json.loads(leg_report.read_text())['registered_sortie']['handoffs']
     for file in files:
         snapshot = json.loads(file.read_text())
         if 'survey_direct_waypoint_m' not in snapshot:
@@ -96,13 +122,20 @@ def inspect(root):
         folder = file.parent.relative_to(root)
         source = file.parent if (file.parent/'handoff_request-01.json').exists() else Path('output/gazebo')/folder
         request = json.loads(handoff_files(source, i)[0].read_text())
-        yield dict(run=folder.as_posix(), checkpoint=i,
-                   **audit(snapshot, request, room, obstacles, reference))
+        result = audit(snapshot, request, room, obstacles, reference)
+        if leg_report:
+            if i > len(legs) or legs[i-1]['snapshot_file'] != file.name:
+                raise ValueError('Unmatched handoff')
+            maps = [snapshot] + [json.loads(p.read_text()) for p in files[i:]]
+            result['follow_up'] = follow_up(maps, legs[i-1], {
+                'added': result['added_reference'], 'lost': result['lost_reference']})
+        yield dict(run=folder.as_posix(), checkpoint=i, **result)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path, help='Replay root or captured flight folder')
+    parser.add_argument('--leg-report', type=Path, help='Check subsequent maps against scored flight legs')
     args = parser.parse_args()
-    for record in inspect(args.root):
+    for record in inspect(args.root, args.leg_report):
         print(json.dumps(record))

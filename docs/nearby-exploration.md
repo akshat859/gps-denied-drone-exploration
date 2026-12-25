@@ -1,8 +1,9 @@
 # Nearby waypoints before distant exploration goals
 
 The optional planner changed nine proposals in 563 replay checkpoints.
-Neither fresh flight used a substitute waypoint. Keep the option off
-by default. Both attempts remain separate from the frozen [4/10
+The first two flights used no substitute waypoint. A traced repeat
+used two and qualified. Keep the option off by default pending a
+controlled comparison. All attempts remain separate from the frozen [4/10
 reference series](reference-series-01.md).
 
 ## When the first waypoint changes
@@ -60,7 +61,7 @@ single mission's gain. On verification view 4103 at decision 8, the
 route length increased from 13.50 to 17.50 m and the conservative
 section count from six to seven. Only the original scans are available.
 
-## Fresh PX4/Gazebo attempts
+## Initial PX4/Gazebo attempts
 
 Both flights used above-floor planning, buffered mapping and temporary
 logs in RAM. Only the nearby waypoint experiment was enabled. Both
@@ -138,8 +139,7 @@ limit.
 The PX4 voter interval at warmup lasted only 8.10 ms. Looking across
 the full native send interval revealed a 111.94 ms voter gap and a
 111.80 ms packet gap. The voter advanced just 4 ms in simulation time.
-The next timing experiment should trace PX4 scheduling and clock
-delivery during the pause. The evidence does not establish where it began.
+The cross-process comparison below examines the same pause.
 
 The table compares native send age immediately before replacement
 (clipped at first LAND completion) with ages recorded at actual wire
@@ -165,6 +165,95 @@ largest gap occurred earlier than the rejection and included a
 of 111.19 ms while the peer age was just 13.53 ms. A mission peak
 alone cannot identify the failed check or a common cause.
 
+## Clock delivery across processes
+
+At the nearby 4105 stop, **the delay was already present at the native
+Gazebo clock callback**. Between simulation times 712.184 and 712.188 s,
+Gazebo logged 16.59 ms elapsed. The independent native callbacks were
+122.21 ms apart. Python observed the second callback 6.03 ms later.
+The full 111.94 ms PX4 voter pause fell inside the native callback gap.
+Improving only the Python reader would leave that gap unexplained.
+
+For each clock stop the trace selects the native callback interval
+with greatest overlap between the two PX4 confirmation sends. It
+matches both simulation stamps to Gazebo's elapsed time and compares
+host timestamps using the raw monotonic clock. The source column is
+the matching step, which can differ from the longest Gazebo step.
+The final column counts native callbacks strictly inside the selected
+voter gap and confirmation window. Durations are wall milliseconds.
+
+| Stop | Source | Native callbacks | Python reads | PX4 voter | Callbacks during voter gap |
+|---|---:|---:|---:|---:|---:|
+| Nearby RAM 4105 | 16.59 | 122.21 | 128.18 | 111.94 | 0 |
+| Buffered fresh 4104 | 122.06 | 132.76 | 132.32 | 132.40 | 1 |
+| Buffered fresh 4106 | 11.96 | 15.14 | 15.43 | 141.50 | 16 |
+| Buffered fresh 4108 | 7.18 | 21.91 | 21.91 | 116.16 | 13 |
+| Floor fresh 4105 | 8.00 | 32.09 | 73.75 | 40.09 | 2 |
+
+These stops warrant different investigations. On buffered 4104 most of
+the interval was already visible at the simulator. On buffered 4106 and
+4108 the independent reader continued through PX4 silence. Floor 4105
+also shows 41.69 ms between the second native callback and Python read.
+The native reader and PX4 subscribe separately. Their overlapping gaps
+do not establish a causal order or measure absolute transport latency.
+
+The five comparison flights in the preceding table also show why
+overlap alone is a poor failure indicator. At peak native age, buffered
+RAM 4104 had 61.47 ms of shared silence and verification view 4110 had
+23.38 ms. Both passed. Nearby 4103, review 4106 and reference 4101 had
+less than 1 ms of overlap between the selected native and voter gaps.
+
+None of those five captures included scheduler samples. For comparison,
+three December 19 recordings have Linux scheduling counters. The trace
+uses the mission peak for each, with 30 ms on either side of its send
+interval. On the RAM PX4 and shared local simulation runs, the MAVLink
+receiver accumulated 23.76 and 25.93 ms of runnable wait. On the dual
+trace run the sampler itself went 195.50 ms between reader samples.
+These counters omit blocked time and cannot establish the cause of
+the later 4105 pause.
+
+## Traced repeat of 4105
+
+The repeat **qualified at 1,777/1,788 (99.38%)**. It used the same seed,
+above-floor buffered mapper, nearby option, RAM staging, CPU placement
+and timing limits as the earlier 4105 attempt. The only planned change
+was running the existing [scheduler sampler](dual-supervisor-coverage-2026-12-19.md#reproducing-the-timing-audit)
+alongside the capture. Both processes exited successfully.
+
+All 24 sections completed. The vehicle landed and disarmed with GPS
+unfused and continuous LiDAR. Eleven reference-free cells remained
+blocked and none unknown. There were zero false-free cells or unsafe
+proposals. Minimum extra clearance was 0.236 m, maximum path error
+0.026 m and commanded distance 46.34 m. All 11,595 pose sends matched
+the flight log. The median mapping and planning pause was 7.68 s.
+
+The scored leg endpoints matched both proposed substitutes. The audit
+below tracks reference-free cells forecast only for the nearby route.
+Continuous confirmation requires membership in every later free map.
+
+| Decision | Direct → nearby forecast | Planned extra travel | Added cells free on next map | Continuously free | Free at finish |
+|---|---:|---:|---:|---:|---:|
+| 1 | 36 → 37 | 0 m | 7/7 | 7/7 | 7/7 |
+| 12 | 9 → 15 | 3 m | 6/6 | 4/6 | 6/6 |
+
+At decision 1 the next map also confirmed all six cells predicted only
+for the direct route. At decision 12 the detour forecast one additional
+section. Cells (9, 2, 1) and (11, 0, 1) later became blocked and returned
+to free. These observations show what the flown route measured. The
+direct route was never flown from those exact maps. A useful control
+is another traced 4105 attempt with the nearby option disabled, using
+fresh buffered-only replays and otherwise matching inputs.
+
+Native age peaked at 84.825 ms, below the 100 ms limit. The oldest
+admitted pose and mission samples were 72.913 and 77.308 ms. The
+selected Gazebo step took 20.20 ms, native callbacks were 37.93 ms
+apart and the PX4 voter gap was 37.98 ms. Across the padded scheduling
+window, the transport owner accumulated 19.62 ms of runnable wait,
+the Python reader 8.46 ms and the PX4 MAVLink receiver 0.65 ms.
+Each thread had 14 samples with a maximum spacing of 14.01 ms.
+The earlier rejection did not recur. This result cannot establish its
+cause or show that tracing improves reliability.
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.
@@ -177,6 +266,11 @@ python3 -m gazebo.check_floor_junction --above-floor --buffered --nearby \
 python3 -m gazebo.audit_nearby_exploration NEW_REPLAY_DIRECTORY
 python3 -m gazebo.inspect_clock_gap output/gazebo/local-exploration-audit/ram-4105/flight
 python3 -m gazebo.inspect_clock_gap --mission-peak output/gazebo/local-exploration-audit/ram-4105/flight
+python3 -m gazebo.trace_clock_delivery output/gazebo/local-exploration-audit/ram-4105/flight
+for trial in dual-trace ram-px4 shared-local-sim; do
+  python3 -m gazebo.trace_clock_delivery --mission-peak \
+    "output/gazebo/lidar-east-wall-${trial}-flight-2026-12-19"
+done
 python3 -m gazebo.inspect_nearby_threshold --replay-root NEW_REPLAY_DIRECTORY \
   output/gazebo/reference-series-01/41{01..10}/flight \
   output/gazebo/control-audit/ram-{4103,4105,4107}/flight \
@@ -184,6 +278,10 @@ python3 -m gazebo.inspect_nearby_threshold --replay-root NEW_REPLAY_DIRECTORY \
   output/gazebo/review-audit/ram-{4104,4106,4107}/flight \
   output/gazebo/verification-view-audit/ram-{4103,4110}/flight
 python3 -m gazebo.inspect_nearby_threshold output/gazebo/local-exploration-audit/ram-{4103,4105}/flight
+repeat=output/gazebo/clock-delivery-audit/ram-4105
+python3 -m gazebo.audit_nearby_exploration "$repeat/flight" --leg-report "$repeat/score/leg_report.json"
+python3 -m gazebo.inspect_clock_gap --mission-peak "$repeat/flight"
+python3 -m gazebo.trace_clock_delivery --mission-peak "$repeat/flight"
 ```
 
 The audit prints one JSON record per substitution. It also accepts a

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from drone_inspection.registered_handoff import leg_envelope_confirmed
-from gazebo.audit_nearby_exploration import audit
+from gazebo.audit_nearby_exploration import audit, follow_up
 from gazebo.check_floor_junction import planner_inputs
 from gazebo.inspect_nearby_threshold import compare
 from gazebo.nearby_exploration import forecast, nearby_survey
@@ -59,6 +59,27 @@ class NearbyTests(unittest.TestCase):
             self.assertEqual(result['gain'], [5, 7])
             self.views[self.local] = {(0, 6, 1)}
             self.assertIsNone(compare(snapshot, request))
+
+    def test_follow_up_distinguishes_recovered_cells_from_continuous_confirmation(self):
+        a, b, c = sorted(self.near)[:3]
+        maps = [dict(time_ns=i, free=cells, path_m=[self.local])
+                for i, cells in enumerate([[], [a, b, c], [a], [a, b]])]
+        leg = dict(handoff_ns=0, outcome='completed', segments=[dict(target_enu_m=self.local)])
+        result = follow_up(maps, leg, dict(added=[a, b], lost=[c]))
+        self.assertEqual(result['added'], dict(next_free=[a, b], last_free=[a, b], continuously_free=[a]))
+        self.assertEqual(result['lost'], dict(next_free=[c], last_free=[], continuously_free=[]))
+
+    def test_follow_up_rejects_unflown_or_unmatched_proposals(self):
+        current = dict(time_ns=10, free=[], path_m=[self.local])
+        later = dict(time_ns=11, free=[])
+        leg = dict(handoff_ns=10, outcome='completed', segments=[dict(target_enu_m=self.local)])
+        for bad in (dict(leg, outcome='aborted'), dict(leg, handoff_ns=9),
+                    dict(leg, segments=[dict(target_enu_m=self.direct)])):
+            with self.assertRaises(ValueError):
+                follow_up([current, later], bad, {})
+        for maps in ([current], [current, current], [dict(current, free=self.near), later]):
+            with self.assertRaises(ValueError):
+                follow_up(maps, leg, dict(added=self.near))
 
     def test_onward_budget_is_reserved_independently(self):
         self.options['max_goal_distance_m'] = 7.5
