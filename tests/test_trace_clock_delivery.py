@@ -12,6 +12,14 @@ def sample(step, native, delay=0):
 
 
 class ClockDeliveryTests(unittest.TestCase):
+    def test_python_pause_can_precede_longest_native_interval(self):
+        rows = [sample(1, 10), sample(2, 18, 80), sample(3, 90, 9), sample(4, 100)]
+        result = reader_window(rows, 12_000_000, 99_000_000)
+        self.assertEqual(result['native_gap_ms'], 72)
+        self.assertEqual(result['python_gap_ms'], 1)
+        gap = result['longest_python_gap']
+        self.assertEqual((gap['gap_ms'], gap['overlap_ms'], gap['native_gap_ms']), (88, 86, 8))
+
     def test_overlap_clips_at_both_sends_and_counts_only_interior_callbacks(self):
         rows = [sample(1, 1), sample(2, 100), sample(3, 130, 6), sample(4, 200)]
         px4 = dict(voter=dict(start_host_ns=100_000_000, end_host_ns=180_000_000),

@@ -2,8 +2,9 @@
 
 The optional planner changed nine proposals in 563 replay checkpoints.
 The first two flights used no substitute waypoint. A traced repeat
-used two and qualified. Keep the option off by default pending a
-controlled comparison. All attempts remain separate from the frozen [4/10
+used two and qualified. The buffered control confirmed all 13 forecast
+additions before stopping early. Keep the option off by default.
+All attempts remain separate from the frozen [4/10
 reference series](reference-series-01.md).
 
 ## When the first waypoint changes
@@ -240,9 +241,7 @@ At decision 1 the next map also confirmed all six cells predicted only
 for the direct route. At decision 12 the detour forecast one additional
 section. Cells (9, 2, 1) and (11, 0, 1) later became blocked and returned
 to free. These observations show what the flown route measured. The
-direct route was never flown from those exact maps. A useful control
-is another traced 4105 attempt with the nearby option disabled, using
-fresh buffered-only replays and otherwise matching inputs.
+direct route was never flown from those exact maps.
 
 Native age peaked at 84.825 ms, below the 100 ms limit. The oldest
 admitted pose and mission samples were 72.913 and 77.308 ms. The
@@ -253,6 +252,56 @@ the Python reader 8.46 ms and the PX4 MAVLink receiver 0.65 ms.
 Each thread had 14 samples with a maximum spacing of 14.01 ms.
 The earlier rejection did not recur. This result cannot establish its
 cause or show that tracing improves reliability.
+
+## Traced buffered control
+
+Fresh buffered-only replays passed 321 checkpoints across 15 recordings.
+The 311 proposals had at least 0.245 m extra clearance. The first traced
+control attempt lost its session during section 10. Only launch records
+and logs survived in `clock-delivery-control/ram-4105`. It is unscored.
+The separate retry used a persistent working directory. Both used seed
+4105 with nearby exploration disabled.
+
+The retry matched the traced nearby flight's common sources, sampler,
+simulator inputs, CPU placement and declared protocol apart from the
+nearby option. The initial maps already differed on 11 reference cells.
+
+| Measure | Nearby | Buffered control retry |
+|---|---:|---:|
+| Completed sections | 24 | 21 |
+| Confirmed at checkpoint 1 | 952 | 955 |
+| Confirmed at checkpoint 22 | 1,771 | 1,753 |
+| Confirmed at last map | 1,777 | 1,753 |
+| Last blocked / unknown | 11 / 0 | 27 / 8 |
+| Qualified | Yes | No |
+
+At checkpoint 22, 27 cells were free only on the nearby map and nine
+only on the control map. The control confirmed all seven additions from
+decision 1 by checkpoint 2. It confirmed four of the six from decision
+12 by checkpoint 13 and the remaining two at checkpoint 14. All 13
+were still free at the control's last map. The nearby run reached two
+of those targets one checkpoint sooner. Neither the 18-cell difference
+at checkpoint 22 nor the 24-cell final difference isolates a planner effect.
+
+The control landed and disarmed with GPS unfused, zero false-free cells,
+zero unsafe proposals and 0.229 m minimum extra clearance. LiDAR continuity
+failed. All 10,349 pose sends matched the log. During section 22 the
+controller rejected odometry at a native age of 115.696 ms. Peer age
+was 0.528 ms. LAND completed 13.944 ms after rejection.
+
+The longest Python read gap was 91.212 ms. The corresponding native
+callbacks were 8.040 ms apart and the second took 83.214 ms to reach
+Python. A different step had the longest native gap (10.568 ms).
+The longest PX4 voter gap was 9.490 ms. A TIMESYNC response with
+36 ms round trip repeated sequence 68906 and could not refresh the
+confirmation. The next request expired and two more were outside the
+guard before rejection.
+
+In the padded trace window the owner and reader accumulated 3.98 and
+3.53 ms of runnable wait. The owner decided on a reply 78.76 ms before
+logging that exchange. The trace cannot identify the operation behind
+this delay. The next diagnostic should time the send and event recording
+separately and correlate them with interpreter pauses. Keep all gates fixed.
 
 ## Reproduction
 
@@ -282,6 +331,10 @@ repeat=output/gazebo/clock-delivery-audit/ram-4105
 python3 -m gazebo.audit_nearby_exploration "$repeat/flight" --leg-report "$repeat/score/leg_report.json"
 python3 -m gazebo.inspect_clock_gap --mission-peak "$repeat/flight"
 python3 -m gazebo.trace_clock_delivery --mission-peak "$repeat/flight"
+control=output/gazebo/clock-delivery-control/retry-4105
+python3 -m gazebo.compare_nearby_flights "$repeat" "$control"
+python3 -m gazebo.inspect_clock_gap "$control/flight"
+python3 -m gazebo.trace_clock_delivery "$control/flight"
 ```
 
 The audit prints one JSON record per substitution. It also accepts a

@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 415 |
+| Regression tests passing | 420 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -74,6 +74,9 @@ Seed 4103 finished one cell short and 4105 stopped on a clock check.
 A [traced repeat of 4105](docs/nearby-exploration.md#traced-repeat-of-4105)
 used two nearby waypoints and qualified with 1,777/1,788 cells (99.38%).
 This is one passing comparison flight. The frozen series remains at 4/10.
+The [buffered control](docs/nearby-exploration.md#traced-buffered-control)
+confirmed all 13 forecast additions before a clock rejection in section 22.
+Nearby exploration remains opt-in.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

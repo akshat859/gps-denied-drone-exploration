@@ -16,7 +16,8 @@ def reader_window(rows, start, end, px4=None):
     """Select the native callback gap with most time inside the PX4 send window."""
     if start >= end:
         raise ValueError('Expected increasing send times')
-    previous = best = None
+    previous = best = python_gap = None
+    python_overlap = 0
     longest = 0
     callbacks = []
     for row in rows:
@@ -29,14 +30,25 @@ def reader_window(rows, start, end, px4=None):
             before = previous['native_received_host_ns']
             if now < before or row['host_ns'] < previous['host_ns']:
                 raise ValueError('Nonmonotonic clock delivery')
+            # A delayed Python reader may drain many normally spaced callbacks
+            # in a burst. Its longest silence can belong to a different step.
+            read_start, read_end = previous['host_ns'], row['host_ns']
+            read_overlap = overlap(read_start, read_end, start, end)
             portion = overlap(before, now, start, end)
-            if portion:
+            if portion or read_overlap:
                 if (previous['suppressed'] or row['suppressed']
                         or row['simulation_ns'] - previous['simulation_ns'] != 4_000_000):
                     raise ValueError('Incomplete or suppressed clock step')
+                if read_overlap > python_overlap:
+                    python_overlap = read_overlap
+                    python_gap = dict(start_host_ns=read_start, end_host_ns=read_end,
+                                      gap_ms=(read_end - read_start) / 1e6,
+                                      overlap_ms=read_overlap / 1e6,
+                                      native_gap_ms=(now - before) / 1e6,
+                                      delivery_after_ms=(read_end - now) / 1e6)
                 if portion > longest:
                     best, longest = (previous, row), portion
-        elif now > start:
+        elif row['host_ns'] > start:
             break
         if now >= end and best:
             a, b = best
@@ -45,6 +57,7 @@ def reader_window(rows, start, end, px4=None):
                 window['start_host_ns'] < t < window['end_host_ns'] for t in callbacks)
                 for name, window in (px4 or {}).items()}
             return dict(start_host_ns=left, end_host_ns=right, overlap_ms=longest / 1e6,
+                        longest_python_gap=python_gap,
                         callbacks_inside_px4_gaps=counts,
                         start_sim_ns=a['simulation_ns'], end_sim_ns=b['simulation_ns'],
                         native_gap_ms=(right - left) / 1e6,
