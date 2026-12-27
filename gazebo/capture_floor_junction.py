@@ -11,11 +11,27 @@ from gazebo import capture_clocked_coverage as base
 from gazebo.check_floor_junction import hashes, install_mapper, planner_flags, planner_inputs
 
 
+TIMING_SOURCE = 'gazebo/capture_timesync_motion.py'
+
+
+def verify_timing(capture, enabled):
+    protocol = json.loads((capture / 'declared-protocol.json').read_text())
+    if protocol.get('timesync_phase_timing', False) is not enabled:
+        raise RuntimeError('Motion and coverage TIMESYNC timing modes differ')
+    if not enabled:
+        return {}
+    pins = capture / 'source-hashes.json'
+    if json.loads(pins.read_text()).get(TIMING_SOURCE) != base.sha(Path(TIMING_SOURCE)):
+        raise RuntimeError('TIMESYNC instrumentation differs from qualified motion')
+    return {str(pins): base.sha(pins)}
+
+
 def verify_replays(root, args, config, above_floor=False, buffered=False, late_review=False,
-                   verification_view=False, nearby=False):
+                   verification_view=False, nearby=False, timing=False):
     if not (args.shared_verification and args.rear_seam and args.native_mapping_geometry):
         raise ValueError('Requires the shared verification and rear seam configuration')
     evidence = base.verify_preflight(args, config)
+    evidence.update(verify_timing(args.brake_capture, timing))
     pins, report = root/'sources.json', root/'map-replay.jsonl'
     files = [args.native_mapping_geometry, *Path('drone_inspection').glob('*.py'),
              *(Path('gazebo')/f'{name}.py' for name in ('rear_seam', 'fast_mapping_worker',
@@ -118,6 +134,7 @@ if __name__ == '__main__' and sys.argv[1:2] == ['worker']:
 elif __name__ == '__main__':
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('--junction-replays', required=True, type=Path)
+    parser.add_argument('--timesync-phase-timing', action='store_true')
     planner_flags(parser)
     options, remaining = parser.parse_known_args()
     _, sources = planner_inputs(options.late_review, options.verification_view, options.nearby)
@@ -133,16 +150,23 @@ elif __name__ == '__main__':
     if options.buffered:
         extra += ('gazebo/beam_buffer.py',)
     extra += tuple(p.as_posix() for p in sources)
-    base.main(protocol=dict(base.MISSION, floor_junction=True, above_floor=options.above_floor,
+    transport = base.OwnerClockTransport
+    protocol = dict(base.MISSION, floor_junction=True, above_floor=options.above_floor,
                             buffered=options.buffered, late_review=options.late_review,
-                            verification_view=options.verification_view, nearby=options.nearby),
+                            verification_view=options.verification_view, nearby=options.nearby)
+    if options.timesync_phase_timing:
+        from gazebo.capture_timesync_motion import TimedTransport
+        transport = TimedTransport
+        protocol['timesync_phase_timing'] = True
+        extra += (TIMING_SOURCE, 'gazebo/capture_owner_clocked_motion.py')
+    base.main(protocol=protocol,
               controller_type=JunctionHover,
-              observer_factory=base.CoverageObserver, transport_factory=base.OwnerClockTransport,
+              observer_factory=base.CoverageObserver, transport_factory=transport,
               cases=('clean',), parameter_overrides=base.OVERRIDES,
               additional_logger_topics=('timesync_status',), coverage_leg=base.EAST_WALL_TRIAL,
               coverage_preflight=lambda args, config: verify_replays(
                   options.junction_replays, args, config, options.above_floor, options.buffered,
-                  options.late_review, options.verification_view, options.nearby),
+                  options.late_review, options.verification_view, options.nearby, options.timesync_phase_timing),
               additional_sources=extra + tuple('gazebo/'+name for name in (
                   'capture_floor_junction.py', 'floor_junction.py', 'check_floor_junction.py',
                   'capture_clocked_coverage.py', 'analyze_heading_startup.py', 'capture_clocked_hover.py',

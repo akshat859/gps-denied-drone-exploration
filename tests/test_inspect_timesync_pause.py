@@ -33,6 +33,8 @@ class TimesyncPauseTests(unittest.TestCase):
         summary = native_peak([self.record], [row, dict(row, native_origin_ns=2000000)])
         self.assertEqual((summary['matched'], summary['missing']), (1, 1))
         self.assertEqual(summary['longest']['sequence'], 42)
+        self.assertEqual(summary['unmatched'][0]['candidate_origin_ns'], [1000000])
+        self.assertEqual(summary['unmatched'][0]['native_origin_ns'], 2000000)
         with self.assertRaisesRegex(ValueError, 'Repeated'):
             native_peak([self.record], [row, row])
         with self.assertRaisesRegex(ValueError, 'Partial'):

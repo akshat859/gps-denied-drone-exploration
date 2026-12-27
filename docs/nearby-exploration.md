@@ -357,14 +357,65 @@ The slowest Python returns occurred after PX4 had already processed
 the reply. During each longest decision-to-PX4 interval, the owner
 logged its exchange within 0.07 ms. Both of those PX4 records reported
 12 ms simulation round trips and could not refresh the native gate.
-Neither short trial reproduced the control's 78 ms delay. A full
-coverage trial with both reply timing and scheduler tracing remains open.
+Neither short trial reproduced the control's 78 ms delay.
 
 The capture script and scores are in `output/gazebo/timesync-phase-audit`.
 Recompute the summaries from the project root with
 
 ```bash
 python3 -m gazebo.inspect_timesync_pause output/gazebo/timesync-phase-audit/{clean,fault}
+```
+
+## Instrumented coverage
+
+The fresh buffered 4105 simulation with reply timing and scheduler
+sampling **passed all five checks**. It completed 24 sections, landed
+and disarmed with continuous LiDAR and GPS unfused. All 10,950 pose
+sends matched the flight log. Minimum extra clearance was 0.236 m and
+maximum path error was 0.021 m. No false-free cells or unsafe proposals
+were recorded.
+
+The final map confirmed 1,777 of 1,788 reference cells (99.38%), leaving
+11 blocked and zero unknown. Nearby exploration was disabled. The traced
+nearby pass reached the same count, with five final cells unique to each
+flight. Commanded travel was 43.83 m here and 46.34 m on the nearby pass.
+Local verification at decisions 16 and 18 used two of 24 sections. Both
+targets at each stop became free on the next map and stayed free. Keep
+nearby exploration opt-in. These attempts remain separate from the
+frozen 4/10 series.
+
+The longest decision-to-event interval lasted 19.744 ms. The connection
+write took 19.697 ms of wall time and 0.107 ms of thread CPU, with PX4
+recording the reply after 0.108 ms. The longest strictly matched delay
+to PX4 occurred on a different exchange (19.721 ms, 0.021 ms write).
+
+All 70,824 eligible exchanges carried complete phase samples. The offline
+audit paired 70,823 to PX4 by both timestamps. At simulation time
+241.504 s a single record shared the remote stamp but implied a request
+at 241.508 s. This one-tick discrepancy stays unmatched and excluded
+from the native maximum. The offline pairing is separate from the live
+clock gate and the scored pose lineage.
+
+Peak native age reached 97.207 ms. The oldest admitted pose and mission
+samples were 96.925 and 77.147 ms. During the peak, the Gazebo step
+from 60.816 to 60.820 simulation seconds took 78.445 wall ms. Native
+callbacks were 78.707 ms apart and Python reads 78.698 ms apart.
+The earlier control's long Python delay did not recur. This flight
+does not establish that instrumentation improves reliability.
+
+For a timed simulation add `--timesync-phase-timing` to the buffered
+`gazebo.capture_floor_junction` command and supply the instrumented
+diagnostic-silence motion, brake and heading evidence. The preflight
+checks the timing mode and transport source hash. The local launch
+script is `output/gazebo/timesync-phase-audit/coverage.py`. Inspect
+the recorded flight from the repository root with
+
+```bash
+trial=output/gazebo/timesync-phase-audit/coverage-4105
+python3 -m gazebo.inspect_timesync_pause "$trial/flight"
+python3 -m gazebo.trace_clock_delivery --mission-peak "$trial/flight"
+python3 -m gazebo.inspect_clock_gap --mission-peak "$trial/flight"
+python3 -m gazebo.inspect_verification_retention "$trial"
 ```
 
 ## Reproduction

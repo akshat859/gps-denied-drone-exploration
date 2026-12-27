@@ -1,9 +1,36 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from gazebo.capture_timesync_motion import TimedTransport
+from gazebo.capture_floor_junction import TIMING_SOURCE, base, verify_timing
 from gazebo.simulator_clock_sync import ClockGuard, EPOCH_NS
+
+
+class CoverageTimingTests(unittest.TestCase):
+    def test_legacy_motion_only_allows_untimed_coverage(self):
+        with TemporaryDirectory() as folder:
+            capture = Path(folder)
+            (capture / 'declared-protocol.json').write_text('{}')
+            self.assertEqual(verify_timing(capture, False), {})
+            with self.assertRaisesRegex(RuntimeError, 'modes differ'):
+                verify_timing(capture, True)
+
+    def test_timed_coverage_requires_matching_motion_source(self):
+        with TemporaryDirectory() as folder:
+            capture = Path(folder)
+            (capture / 'declared-protocol.json').write_text('{"timesync_phase_timing":true}')
+            pins = capture / 'source-hashes.json'
+            pins.write_text(json.dumps({TIMING_SOURCE: 'stale'}))
+            with self.assertRaisesRegex(RuntimeError, 'instrumentation differs'):
+                verify_timing(capture, True)
+            with self.assertRaisesRegex(RuntimeError, 'modes differ'):
+                verify_timing(capture, False)
+            pins.write_text(json.dumps({TIMING_SOURCE: base.sha(Path(TIMING_SOURCE))}))
+            self.assertEqual(verify_timing(capture, True), {str(pins): base.sha(pins)})
 
 
 class TimedMotionTests(unittest.TestCase):

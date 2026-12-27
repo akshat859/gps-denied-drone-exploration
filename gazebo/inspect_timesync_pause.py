@@ -87,6 +87,7 @@ def native_peak(records, exchanges):
         index.setdefault(reply_key(row), []).append(row)
     peak = None
     matched = 0
+    unmatched = []
     seen = set()
     for row in exchanges:
         key = row['native_origin_ns'], row['remote_response_ns']
@@ -95,11 +96,21 @@ def native_peak(records, exchanges):
         seen.add(key)
         match = native_match(index.get(key, []), row)
         if match is None:
+            unmatched.append(dict(native_origin_ns=key[0], remote_response_ns=key[1],
+                                  decision_host_ns=row['decision_host_ns']))
             continue
         matched += 1
         if peak is None or match['decision_to_px4_ms'] > peak['decision_to_px4_ms']:
             peak = dict(match, decision_host_ns=row['decision_host_ns'], phases=phase_times(row))
-    return dict(matched=matched, missing=len(exchanges) - matched, longest=peak)
+    if unmatched:
+        # A shared remote stamp alone is insufficient to identify the request.
+        candidates = {item['remote_response_ns']: [] for item in unmatched}
+        for origin, remote in index:
+            if remote in candidates:
+                candidates[remote].append(origin)
+        for item in unmatched:
+            item['candidate_origin_ns'] = candidates[item['remote_response_ns']]
+    return dict(matched=matched, missing=len(unmatched), unmatched=unmatched, longest=peak)
 
 
 def owner_window(rows, owner, start, end):
