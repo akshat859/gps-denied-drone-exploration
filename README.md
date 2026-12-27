@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 420 |
+| Regression tests passing | 427 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -77,6 +77,10 @@ This is one passing comparison flight. The frozen series remains at 4/10.
 The [buffered control](docs/nearby-exploration.md#traced-buffered-control)
 confirmed all 13 forecast additions before a clock rejection in section 22.
 Nearby exploration remains opt-in.
+The [TIMESYNC audit](docs/nearby-exploration.md#timesync-reply-timing)
+places PX4's confirmation 78.24 ms after the control's reply decision.
+Two [instrumented motion trials](docs/nearby-exploration.md#instrumented-motion-trials)
+passed all checks and matched 7,257 replies to PX4 records.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

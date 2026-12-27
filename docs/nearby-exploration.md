@@ -299,9 +299,73 @@ guard before rejection.
 
 In the padded trace window the owner and reader accumulated 3.98 and
 3.53 ms of runnable wait. The owner decided on a reply 78.76 ms before
-logging that exchange. The trace cannot identify the operation behind
-this delay. The next diagnostic should time the send and event recording
-separately and correlate them with interpreter pauses. Keep all gates fixed.
+logging that exchange.
+
+## TIMESYNC reply timing
+
+The control's delayed reply was the longest of 66,935 eligible exchanges
+from measured gate opening to first LAND completion. The audit selects
+each flight's longest decision-to-event interval independently. These
+intervals do not necessarily coincide with the largest native age or a stop.
+
+| Seed 4105 recording | Decision to event (ms) | Decision to PX4 (ms) | PX4 to event (ms) | Interpreter wake gap overlap (ms) |
+|---|---:|---:|---:|---:|
+| Buffered control retry | 78.757 | 78.239 | 0.518 | 78.674 |
+| Traced nearby pass | 19.734 | 0.055 | 19.679 | 0 |
+| Initial nearby | 31.765 | 0.103 | 31.662 | 31.200 |
+| Floor fresh | 38.274 | 0.068 | 38.205 | 33.937 |
+
+The audit pairs the measured remote response with the original native
+request time reconstructed from PX4's simulation timestamp minus its
+round trip. The control reply had a 36 ms simulation round trip and
+failed the native freshness update. It remains useful timing evidence.
+The three table durations use raw host time. The event timestamp precedes
+JSON serialization and queueing. The signed PX4-to-event difference can
+be negative if PX4 records its result after Python timestamps the event.
+
+An 86.083 ms interpreter wake interval overlapped nearly the entire
+control delay. No recorded garbage collection overlapped it. The probe
+records generation 2 collections and shorter-generation collections
+lasting at least 5 ms. In the enclosing 96.992 ms scheduler sample window,
+the transport owner accumulated 79.048 ms of CPU time and 0.257 ms of
+runnable wait. Counter updates can arrive in bursts. This evidence makes
+owner starvation a poor explanation for the full interval. It cannot
+distinguish Python execution, native library work or socket delivery.
+
+## Instrumented motion trials
+
+The opt-in `gazebo.capture_timesync_motion` entry point measures raw wall
+and owner thread CPU time at service entry, send entry, connection write
+entry and return, send return and exchange recording entry. Preparation
+includes guard acquisition. Write time includes waiting to resume Python.
+
+Both runs passed motion, clock, landing brake and heading checks.
+Each eligible exchange from gate opening to first LAND had six samples
+and one matching PX4 record. Durations are wall ms unless labeled CPU.
+
+| Measurement | Clean | Diagnostic silence |
+|---|---:|---:|
+| Matched exchanges | 4,221 | 3,036 |
+| Longest decision to Python event | 13.772 | 12.207 |
+| Write during that exchange | 13.653 | 12.145 |
+| Write CPU during that exchange | 0.038 | 3.823 |
+| Decision to PX4 during that exchange | 0.053 | 0.095 |
+| Longest decision to PX4 across all replies | 12.484 | 22.415 |
+| Write during the longest decision to PX4 | 0.014 | 0.027 |
+
+The slowest Python returns occurred after PX4 had already processed
+the reply. During each longest decision-to-PX4 interval, the owner
+logged its exchange within 0.07 ms. Both of those PX4 records reported
+12 ms simulation round trips and could not refresh the native gate.
+Neither short trial reproduced the control's 78 ms delay. A full
+coverage trial with both reply timing and scheduler tracing remains open.
+
+The capture script and scores are in `output/gazebo/timesync-phase-audit`.
+Recompute the summaries from the project root with
+
+```bash
+python3 -m gazebo.inspect_timesync_pause output/gazebo/timesync-phase-audit/{clean,fault}
+```
 
 ## Reproduction
 
@@ -335,6 +399,9 @@ control=output/gazebo/clock-delivery-control/retry-4105
 python3 -m gazebo.compare_nearby_flights "$repeat" "$control"
 python3 -m gazebo.inspect_clock_gap "$control/flight"
 python3 -m gazebo.trace_clock_delivery "$control/flight"
+python3 -m gazebo.inspect_timesync_pause "$control/flight" "$repeat/flight" \
+  output/gazebo/local-exploration-audit/ram-4105/flight \
+  output/gazebo/floor-audit/fresh-4105/flight
 ```
 
 The audit prints one JSON record per substitution. It also accepts a
