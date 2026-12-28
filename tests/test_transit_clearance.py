@@ -2,6 +2,7 @@ from itertools import product
 import unittest
 from unittest.mock import patch
 
+from gazebo.assess_transit_stops import choose, exposure
 from gazebo.inspect_transit_clearance import candidates
 
 
@@ -39,6 +40,25 @@ class TransitClearanceTests(unittest.TestCase):
         self.assertEqual(alternative['travel_m'], original['travel_m'])
         self.assertEqual(alternative['sections'], original['sections'])
         self.assertNotIn(original['point'], alternative['onward'])
+        self.assertEqual(choose(original, [shorter]), shorter)
+        self.assertEqual(exposure(original['point'], set(self.snapshot['free']) - {self.cell}), [self.cell])
+        self.assertEqual(exposure(shorter['point'], set(self.snapshot['free']) - {self.cell}), [])
+
+    def test_preserve_trip_targets_cost_and_section_count(self):
+        base = dict(prior_conflicts=[self.cell], trip_targets=[self.cell], sections=3, travel_m=6.)
+        via = dict(trip_targets=[self.cell], sections=3, travel_m=6.)
+        row = dict(visited=False, prior_conflicts=[], avoiding_original_conflicts=via)
+        for changed in (dict(via, trip_targets=[(0, 0, 1)]), dict(via, sections=4),
+                        dict(via, travel_m=6.5), None):
+            self.assertIsNone(choose(base, [dict(row, avoiding_original_conflicts=changed)]))
+        self.assertIsNone(choose(dict(base, prior_conflicts=[]), [row]))
+
+    def test_skip_visited_and_exposed_stops_in_prefix_order(self):
+        base = dict(prior_conflicts=[self.cell], trip_targets=[], sections=2, travel_m=4.)
+        first = dict(visited=False, prior_conflicts=[], avoiding_original_conflicts=base)
+        rows = [dict(first, visited=True), dict(first, prior_conflicts=[self.cell]),
+                first, dict(first)]
+        self.assertIs(choose(base, rows), first)
 
     def test_reject_missing_descent_and_over_budget_paths(self):
         self.snapshot['free'].remove((1, 0, 0))

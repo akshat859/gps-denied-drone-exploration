@@ -6,11 +6,28 @@ import unittest
 from unittest.mock import Mock, patch
 
 from gazebo.capture_timesync_motion import TimedTransport
-from gazebo.capture_floor_junction import TIMING_SOURCE, base, verify_timing
+from gazebo.capture_floor_junction import TIMING_SOURCE, WAKE_SOURCE, base, verify_timing
 from gazebo.simulator_clock_sync import ClockGuard, EPOCH_NS
 
 
 class CoverageTimingTests(unittest.TestCase):
+    def test_short_switch_requires_both_transport_sources_and_interval(self):
+        with TemporaryDirectory() as folder:
+            capture = Path(folder)
+            protocol = capture / 'declared-protocol.json'
+            settings = dict(timesync_phase_timing=True, clock_wake_timing=True, switch_interval_us=1000)
+            protocol.write_text(json.dumps(settings))
+            pins = capture / 'source-hashes.json'
+            sources = {k: base.sha(Path(k)) for k in (TIMING_SOURCE, WAKE_SOURCE)}
+            pins.write_text(json.dumps(sources))
+            self.assertEqual(verify_timing(capture, True, 1000), {str(pins): base.sha(pins)})
+            pins.write_text(json.dumps({**sources, WAKE_SOURCE: 'stale'}))
+            with self.assertRaisesRegex(RuntimeError, 'instrumentation differs'):
+                verify_timing(capture, True, 1000)
+            protocol.write_text(json.dumps(dict(settings, switch_interval_us=5000)))
+            with self.assertRaisesRegex(RuntimeError, 'matching 1 ms'):
+                verify_timing(capture, True, 1000)
+
     def test_legacy_motion_only_allows_untimed_coverage(self):
         with TemporaryDirectory() as folder:
             capture = Path(folder)

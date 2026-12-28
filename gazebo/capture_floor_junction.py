@@ -1,5 +1,6 @@
 """Opt-in coverage simulation with additional floor-junction replay checks."""
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import runpy
@@ -12,28 +13,33 @@ from gazebo.check_floor_junction import hashes, install_mapper, planner_flags, p
 
 
 TIMING_SOURCE = 'gazebo/capture_timesync_motion.py'
+WAKE_SOURCE = 'gazebo/capture_clock_wake_motion.py'
 
 
-def verify_timing(capture, enabled):
+def verify_timing(capture, enabled, interval=None):
     protocol = json.loads((capture / 'declared-protocol.json').read_text())
-    if protocol.get('clock_wake_timing'):
+    if protocol.get('clock_wake_timing', False) is not (interval is not None):
         raise RuntimeError('Clock wake motion uses a different transport from coverage')
+    if interval is not None and (not enabled or interval != 1000 or protocol.get('switch_interval_us') != interval):
+        raise RuntimeError('Coverage requires matching 1 ms motion timing')
     if protocol.get('timesync_phase_timing', False) is not enabled:
         raise RuntimeError('Motion and coverage TIMESYNC timing modes differ')
     if not enabled:
         return {}
     pins = capture / 'source-hashes.json'
-    if json.loads(pins.read_text()).get(TIMING_SOURCE) != base.sha(Path(TIMING_SOURCE)):
+    sources = json.loads(pins.read_text())
+    required = [TIMING_SOURCE] if interval is None else [TIMING_SOURCE, WAKE_SOURCE]
+    if any(sources.get(name) != base.sha(Path(name)) for name in required):
         raise RuntimeError('TIMESYNC instrumentation differs from qualified motion')
     return {str(pins): base.sha(pins)}
 
 
 def verify_replays(root, args, config, above_floor=False, buffered=False, late_review=False,
-                   verification_view=False, nearby=False, timing=False):
+                   verification_view=False, nearby=False, timing=False, interval=None):
     if not (args.shared_verification and args.rear_seam and args.native_mapping_geometry):
         raise ValueError('Requires the shared verification and rear seam configuration')
     evidence = base.verify_preflight(args, config)
-    evidence.update(verify_timing(args.brake_capture, timing))
+    evidence.update(verify_timing(args.brake_capture, timing, interval))
     pins, report = root/'sources.json', root/'map-replay.jsonl'
     files = [args.native_mapping_geometry, *Path('drone_inspection').glob('*.py'),
              *(Path('gazebo')/f'{name}.py' for name in ('rear_seam', 'fast_mapping_worker',
@@ -137,6 +143,8 @@ elif __name__ == '__main__':
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('--junction-replays', required=True, type=Path)
     parser.add_argument('--timesync-phase-timing', action='store_true')
+    parser.add_argument('--short-switch', action='store_true',
+                        help='Use the instrumented 1 ms motion configuration')
     planner_flags(parser)
     options, remaining = parser.parse_known_args()
     _, sources = planner_inputs(options.late_review, options.verification_view, options.nearby)
@@ -156,19 +164,29 @@ elif __name__ == '__main__':
     protocol = dict(base.MISSION, floor_junction=True, above_floor=options.above_floor,
                             buffered=options.buffered, late_review=options.late_review,
                             verification_view=options.verification_view, nearby=options.nearby)
-    if options.timesync_phase_timing:
+    timing = options.timesync_phase_timing or options.short_switch
+    if timing:
         from gazebo.capture_timesync_motion import TimedTransport
         transport = TimedTransport
         protocol['timesync_phase_timing'] = True
         extra += (TIMING_SOURCE, 'gazebo/capture_owner_clocked_motion.py')
-    base.main(protocol=protocol,
+    mode = nullcontext()
+    if options.short_switch:
+        from gazebo.capture_clock_wake_motion import WakeTransport, switching
+        mode = switching(True)
+        transport = WakeTransport
+        extra += (WAKE_SOURCE,)
+    with mode as interval:
+        if interval is not None:
+            protocol.update(clock_wake_timing=True, switch_interval_us=interval)
+        base.main(protocol=protocol,
               controller_type=JunctionHover,
               observer_factory=base.CoverageObserver, transport_factory=transport,
               cases=('clean',), parameter_overrides=base.OVERRIDES,
               additional_logger_topics=('timesync_status',), coverage_leg=base.EAST_WALL_TRIAL,
               coverage_preflight=lambda args, config: verify_replays(
                   options.junction_replays, args, config, options.above_floor, options.buffered,
-                  options.late_review, options.verification_view, options.nearby, options.timesync_phase_timing),
+                  options.late_review, options.verification_view, options.nearby, timing, interval),
               additional_sources=extra + tuple('gazebo/'+name for name in (
                   'capture_floor_junction.py', 'floor_junction.py', 'check_floor_junction.py',
                   'capture_clocked_coverage.py', 'analyze_heading_startup.py', 'capture_clocked_hover.py',

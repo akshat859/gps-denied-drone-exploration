@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 439 |
+| Regression tests passing | 442 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -90,6 +90,9 @@ instrumented attempts are separate from the frozen series.
 The [clock and clearance follow-up](docs/nearby-exploration.md#clock-notification-trials)
 tested a shorter Python thread switching interval in motion trials
 and found an equal-distance route around the disputed 4103 cell in replay.
+The [1 ms coverage trial](docs/nearby-exploration.md#short-switch-coverage-on-4107)
+passed clock checks and reached 99.38% on 4107. It stopped after 22 of
+24 sections when no frontier fit the remaining travel budget.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

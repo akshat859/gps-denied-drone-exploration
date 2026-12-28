@@ -515,9 +515,54 @@ exchange window. Notification latency covers requests still pending
 when the reader signaled. A service call already underway is counted
 separately. Read-to-notification p99 stayed below 0.06 ms in all four
 runs. The longest delays were elsewhere. These sequential short trials
-do not establish repeatability. Leave the default unchanged. Coverage
-preflight rejects these motion records until the same instrumented
-transport and switch setting are available in coverage.
+do not establish repeatability. Leave the default unchanged.
+
+## Short switch coverage on 4107
+
+The buffered 4107 trial with `--short-switch` passed the clock, pose,
+lifecycle, coverage floor and descent checks. **It did not qualify.**
+After 22 of 24 sections, no frontier fit the remaining route budget.
+The flight landed and disarmed with GPS unfused, continuous LiDAR,
+zero false-free cells and zero unsafe proposals. All 11,145 pose sends
+matched the flight log. Minimum extra clearance was 0.230 m.
+
+| Measure | Earlier 4107 | Short switch 4107 |
+|---|---:|---:|
+| Confirmed cells | 1,575 | 1,777 |
+| Sections completed | 7 | 22 |
+| Expired waits / exchanges | 247 / 27,145 | 12 / 72,236 |
+| Expired waits per 1,000 | 9.10 | 0.17 |
+| Longest consecutive expirations | 3 | 1 |
+| Peak native age (ms) | 102.940 | 77.968 |
+| Median mapping and planning pause (s) | 17.53 | 8.27 |
+
+All 72,217 eligible replies matched native records. The 99th percentile
+callback-to-read delay was 2.635 ms. Across 2,241 notifications the
+99th percentile read-to-notification delay was 0.028 ms and the time
+from notification to last service entry was 3.913 ms. The earlier run
+ended sooner, had different mapping times and lacked notification
+instrumentation. These measurements cannot isolate the effect of
+the switching interval. The frozen series stays at 4/10.
+
+At checkpoint 22, the best views for two frontier cells each promised one new cell.
+The planner took a 1.002 m route for (13, 0, 1). A 7.002 m route to
+(5.75, 6.25, 0.75) m for (11, 5, 0) also fit the 7.502 m budget and
+passed offline envelope and descent checks with 0.250 m extra reference
+clearance. At checkpoint 23 the nearest remaining view was 6.001 m
+away with only 5.001 m available. The longer route was never flown,
+so its coverage and completion are unknown. A useful replay would
+estimate how many targets each choice leaves reachable on the next map.
+
+Coverage preflight requires the same timed transport sources and
+1,000 µs interval as the qualified motion pair. The local runner is
+`output/gazebo/clock-wake-audit/short/coverage.py`. Review with
+
+```bash
+trial=output/gazebo/clock-wake-audit/short/coverage-4107
+python3 -m gazebo.inspect_clock_expiries "$trial/flight"
+python3 -m gazebo.inspect_clock_gap --mission-peak "$trial/flight"
+python3 -m gazebo.inspect_timesync_pause "$trial/flight"
+```
 
 ## Earlier turn on 4103
 
@@ -536,6 +581,37 @@ include cells outside the reference room. The alternative onward
 route also passed the recorded checkpoint 11 envelope and descent
 checks with 0.25 m minimum extra reference clearance. That map came
 from the original flight. The alternative has not been flown.
+
+## Transit stop replay
+
+The offline selector takes the nearest earlier unvisited route point
+with no repeated returns inside its current free envelope. It excludes
+the original endpoint's previously disputed cells on both legs and
+requires all original forecast targets within the same or smaller
+distance and section budget. Reference geometry and the next recorded
+map are used only after selection.
+
+| Maps | Checkpoints | Exploration transits | Exposed endpoints | Alternatives |
+|---|---:|---:|---:|---:|
+| Buffered rebuild, 15 recordings | 321 | 155 | 23 | 6 |
+| Four instrumented coverage attempts | 66 | 27 | 3 | 1 |
+
+All seven alternatives kept the same distance and section count.
+Minimum extra reference clearance was 0.2497 m. Every earlier stop
+and onward route remained clear on the next recorded map. The only
+original endpoint that lost clearance was 4103 at checkpoint 10.
+The other six changes have no demonstrated benefit. This remains
+an offline experiment.
+
+```bash
+root=output/gazebo
+replay=$root/clock-delivery-control/full
+python3 -m gazebo.assess_transit_stops --replay-root "$replay" \
+  "$root"/reference-series-01/41{01..10}/flight \
+  "$root"/lidar-east-wall-{history-half-speed-2026-11-28,combined-verification-2026-11-28,raw-partition-2026-12-16,px4-schedule-2026-12-15,balanced-goals}
+python3 -m gazebo.assess_transit_stops "$root"/timesync-phase-audit/coverage-{4103,4105,4107}/flight \
+  "$root"/clock-wake-audit/short/coverage-4107/flight
+```
 
 The local motion launch scripts are under
 `output/gazebo/clock-wake-audit/{default,short}/run.sh`. To review
