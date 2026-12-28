@@ -31,6 +31,10 @@ class CoverageTimingTests(unittest.TestCase):
                 verify_timing(capture, False)
             pins.write_text(json.dumps({TIMING_SOURCE: base.sha(Path(TIMING_SOURCE))}))
             self.assertEqual(verify_timing(capture, True), {str(pins): base.sha(pins)})
+            (capture / 'declared-protocol.json').write_text(
+                '{"timesync_phase_timing":true,"clock_wake_timing":true}')
+            with self.assertRaisesRegex(RuntimeError, 'different transport'):
+                verify_timing(capture, True)
 
 
 class TimedMotionTests(unittest.TestCase):

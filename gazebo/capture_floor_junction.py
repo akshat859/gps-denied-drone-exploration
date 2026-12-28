@@ -16,6 +16,8 @@ TIMING_SOURCE = 'gazebo/capture_timesync_motion.py'
 
 def verify_timing(capture, enabled):
     protocol = json.loads((capture / 'declared-protocol.json').read_text())
+    if protocol.get('clock_wake_timing'):
+        raise RuntimeError('Clock wake motion uses a different transport from coverage')
     if protocol.get('timesync_phase_timing', False) is not enabled:
         raise RuntimeError('Motion and coverage TIMESYNC timing modes differ')
     if not enabled:

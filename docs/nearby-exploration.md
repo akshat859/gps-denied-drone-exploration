@@ -486,6 +486,66 @@ python3 -m gazebo.trace_clock_delivery "$root/coverage-4107/flight"
 python3 -m gazebo.inspect_clock_gap "$root/coverage-4107/flight"
 ```
 
+## Clock notification trials
+
+The opt-in motion probe records the first reader notification for a
+pending request after the clock guard updates. It also records when
+the owner first and last enters service for that request. Only the
+owner can send a reply. The existing 10 ms deadline still applies.
+The optional `--short-switch` flag requests a 1 ms CPython thread
+switching interval for the capture process and restores the original
+value on exit. The Linux scheduler can still delay a thread.
+
+| Interval and case | Exchanges | Expired | Callback to read p99 (ms) | Notifications | Notice to last service p99 (ms) | Peak native age (ms) | Qualified |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 5 ms clean | 4,158 | 0 | 6.176 | 163 | 5.810 | 59.660 | Yes |
+| 5 ms diagnostic silence | 2,410 | 0 | 6.276 | 117 | 8.373 | 118.839 | No |
+| 1 ms clean | 4,213 | 1 | 2.639 | 138 | 3.432 | 54.494 | Yes |
+| 1 ms diagnostic silence | 3,024 | 0 | 2.620 | 89 | 7.768 | 45.388 | Yes |
+
+The 5 ms diagnostic attempt returned to warmup before fault injection.
+It landed and disarmed but did not exercise the requested fault.
+The 1 ms pair passed motion, clock, braking and heading checks. Its
+one expired clean request waited 10.586 ms. The matching native
+callback arrived 29.164 ms after the request. A faster Python wake
+alone could not have supplied that observation within the deadline.
+
+Callback latency covers all unsuppressed clock reads during the
+exchange window. Notification latency covers requests still pending
+when the reader signaled. A service call already underway is counted
+separately. Read-to-notification p99 stayed below 0.06 ms in all four
+runs. The longest delays were elsewhere. These sequential short trials
+do not establish repeatability. Leave the default unchanged. Coverage
+preflight rejects these motion records until the same instrumented
+transport and switch setting are available in coverage.
+
+## Earlier turn on 4103
+
+At checkpoint 10, the planned transit endpoint (0.75, 0.75, 1.25) m
+included one currently free cell with multiple prior returns in its
+clearance envelope. The offline audit excludes that cell from both
+legs, including descent checks. It uses only checkpoint 10 for planning.
+
+Stopping one grid step earlier at (1.25, 0.75, 1.25) m predicts four
+endpoint targets, three shared with the original five. The ordinary
+onward route still crosses the disputed cell's clearance envelope.
+Turning toward (1.25, 1.25, 1.25) m before moving west avoids it.
+Both original and alternative routes predict seven distinct targets
+over two sections and 4.002 m. These are visibility forecasts and
+include cells outside the reference room. The alternative onward
+route also passed the recorded checkpoint 11 envelope and descent
+checks with 0.25 m minimum extra reference clearance. That map came
+from the original flight. The alternative has not been flown.
+
+The local motion launch scripts are under
+`output/gazebo/clock-wake-audit/{default,short}/run.sh`. To review
+both experiments from the repository root in WSL, run
+
+```bash
+python3 -m gazebo.inspect_clock_expiries output/gazebo/clock-wake-audit/{default,short}/{clean,fault}
+python3 -m gazebo.inspect_transit_clearance output/gazebo/timesync-phase-audit/coverage-4103/flight 10
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.

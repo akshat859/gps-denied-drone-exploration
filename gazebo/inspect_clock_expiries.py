@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import json
+import math
 from pathlib import Path
 
 from gazebo.analyze_udp_arrival import events
@@ -82,9 +83,64 @@ def replacement(records, checked):
     return None
 
 
+def latency(samples):
+    ordered = sorted(samples)
+    if not ordered:
+        return dict(count=0, p99_ms=None, max_ms=None)
+    return dict(count=len(ordered), p99_ms=ordered[math.ceil(.99 * len(ordered)) - 1] / 1e6,
+                max_ms=ordered[-1] / 1e6)
+
+
+def wake_summary(exchanges, peers):
+    """Separate reader lag, guard publication and subsequent owner service."""
+    start = exchanges[0]['request_host_ns']
+    end = exchanges[-1]['decision_host_ns']
+    stamps = {r['notify_sim_ns'] for r in exchanges if 'notify_sim_ns' in r}
+    reads = {}
+    delivery = []
+    for peer in peers:
+        if peer['suppressed']:
+            continue
+        read = peer['host_ns']
+        stamp = peer['simulation_ns']
+        if stamp in stamps:
+            if stamp in reads:
+                raise ValueError('Ambiguous notification stamp')
+            reads[stamp] = read
+        if start <= read <= end:
+            delay = read - peer['native_received_host_ns']
+            if delay < 0:
+                raise ValueError('Reversed callback and reader timestamps')
+            delivery.append(delay)
+    publication, service, decisions = [], [], []
+    overlap = 0
+    for row in exchanges:
+        request, decision = row['request_host_ns'], row['decision_host_ns']
+        last = row['last_service_ns']
+        if not request <= row['first_service_ns'] <= last <= decision or row['service_attempts'] < 1:
+            raise ValueError('Invalid service timeline')
+        decisions.append(decision - request)
+        if 'notify_start_ns' not in row:
+            continue
+        stamp, notice = row['notify_sim_ns'], row['notify_start_ns']
+        if (stamp not in reads or stamp < row['native_origin_ns']
+                or notice < max(request, reads[stamp])):
+            raise ValueError('Invalid observation notification')
+        publication.append(notice - reads[stamp])
+        if last >= notice:
+            service.append(last - notice)
+        else:
+            overlap += 1
+    return dict(callback_to_read=latency(delivery), read_to_notice=latency(publication),
+                notice_to_last_service=latency(service), service_already_started=overlap,
+                request_to_decision=latency(decisions))
+
+
 def audit(run):
     exchanges, checked = mission(events(run / 'live-events.jsonl'))
     result = expiries(exchanges, events(run / 'peer-clock.jsonl'))
+    if 'first_service_ns' in exchanges[0]:
+        result['wake'] = wake_summary(exchanges, events(run / 'peer-clock.jsonl'))
     result['first_rejection_ns'] = checked
     if checked is not None:
         records = json.loads((run / 'native-clock-records.json').read_text())
