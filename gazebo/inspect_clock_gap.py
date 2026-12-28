@@ -194,8 +194,7 @@ def peak_sample(records, start, end):
     return peak / 1e6, sample
 
 
-def mission_peak(run):
-    """Compare peak native age and actual send checks from gate opening to first LAND."""
+def mission_window(run):
     start = end = None
     for row in events(run / 'live-events.jsonl'):
         if row['kind'] == 'measured_clock_gate_open' and start is None:
@@ -205,6 +204,12 @@ def mission_peak(run):
             break
     if start is None or end is None or start >= end:
         raise ValueError('Missing mission window')
+    return start, end
+
+
+def mission_peak(run):
+    """Compare peak native age and actual send checks from gate opening to first LAND."""
+    start, end = mission_window(run)
     records = list(accepted_records(json.loads((run / 'native-clock-records.json').read_text())))
     peak, sample = peak_sample(records, start, end)
     checks = admission_maxima(json.loads((run / 'clock-command-gate.json').read_text()), start, end)

@@ -4,8 +4,28 @@ import csv
 import json
 from pathlib import Path
 
-from gazebo.analyze_supervisor_schedule import summarize
-from gazebo.inspect_clock_gap import events, gazebo_steps, inspect, mission_peak
+from gazebo.analyze_supervisor_schedule import queue_window, summarize
+from gazebo.inspect_clock_gap import events, gazebo_steps, inspect, mission_peak, mission_window, px4_window
+
+
+def mission_queues(run):
+    """Check each stream's longest gap, even when it misses the peak clock age."""
+    start, end = mission_window(run)
+    with (run / 'px4.log').open(errors='replace') as console:
+        windows = px4_window(console, start, end)
+    if not all(windows.values()):
+        raise ValueError('Missing PX4 mission intervals')
+    with (run / 'supervisor-schedule.csv').open(newline='') as stream:
+        rows = [r for r in csv.DictReader(stream) if r['role'].startswith('wq:') and any(
+            w['start_host_ns'] - 30_000_000 <= int(r['before_ns']) <= w['end_host_ns'] + 30_000_000
+            for w in windows.values())]
+    if not rows:
+        raise ValueError('No PX4 queue samples near mission gaps')
+    for window in windows.values():
+        a, b = window['start_host_ns'], window['end_host_ns']
+        nearby = [r for r in rows if a - 30_000_000 <= int(r['before_ns']) <= b + 30_000_000]
+        window['queues'] = queue_window(nearby, a, b)
+    return windows
 
 
 def overlap(a, b, start, end):
@@ -87,8 +107,16 @@ def trace(run, report):
     path = run / 'supervisor-schedule.csv'
     if path.exists():
         ids = json.loads((run / 'supervisor-tasks.json').read_text())
+        windows = report['px4_window']
+        lower = min([start] + [w['start_host_ns'] for w in windows.values() if w]) - 30_000_000
+        upper = max([end] + [w['end_host_ns'] for w in windows.values() if w]) + 30_000_000
         with path.open(newline='') as stream:
-            schedule = summarize(csv.DictReader(stream), ids, start - 30_000_000, end + 30_000_000)
+            rows = [r for r in csv.DictReader(stream)
+                    if lower <= int(r['before_ns']) <= upper]
+        schedule = summarize(rows, ids, start - 30_000_000, end + 30_000_000)
+        schedule['queue_windows'] = {
+            name: queue_window(rows, w['start_host_ns'], w['end_host_ns'])
+            for name, w in windows.items() if w}
     return dict(native=gap, reader=reader, shared_silence_ms=shared,
                 px4_window=report['px4_window'], schedule=schedule)
 
@@ -96,8 +124,13 @@ def trace(run, report):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
-    parser.add_argument('--mission-peak', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--mission-peak', action='store_true')
+    mode.add_argument('--mission-queues', action='store_true')
     args = parser.parse_args()
+    if args.mission_queues:
+        print(json.dumps(mission_queues(args.run), indent=2))
+        raise SystemExit
     report = (mission_peak if args.mission_peak else inspect)(args.run)
     if 'native' not in report:
         parser.error('No prelanding clock stop. Use --mission-peak for the largest age.')

@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from gazebo.trace_clock_delivery import reader_window, trace
+from gazebo.trace_clock_delivery import mission_queues, reader_window, trace
 
 
 def sample(step, native, delay=0):
@@ -12,6 +12,28 @@ def sample(step, native, delay=0):
 
 
 class ClockDeliveryTests(unittest.TestCase):
+    def test_separate_mission_peaks_have_independent_queue_samples(self):
+        with TemporaryDirectory() as directory:
+            run = Path(directory)
+            (run/'live-events.jsonl').write_text(
+                '{"kind":"measured_clock_gate_open","observed_host_ns":5000000}\n'
+                '{"kind":"command_api_completed","command":21,"observed_host_ns":155000000}\n')
+            (run/'px4.log').write_text(''.join(
+                f'SUPERVISOR,{kind},{t*1000000},{t*1000},0\n'
+                for kind, times in [('V', [0, 10, 100, 160]), ('P', [0, 60, 150, 160])]
+                for t in times))
+            schedule = run/'supervisor-schedule.csv'
+            header = 'before_ns,after_ns,tid,role,cpu_ns,wait_ns,slices,state\n'
+            schedule.write_text(header)
+            with self.assertRaises(ValueError):
+                mission_queues(run)
+            schedule.write_text(header + ''.join(
+                f'{t*1000000},{t*1000000+1},22,wq:INS0,{t},0,{t},S\n'
+                for t in (1, 25, 50, 110, 130, 140, 155)))
+            report = mission_queues(run)
+            self.assertEqual(report['voter']['queues'][0]['states_inside'], {'S': 2})
+            self.assertEqual(report['packet']['queues'][0]['states_inside'], {'S': 3})
+
     def test_python_pause_can_precede_longest_native_interval(self):
         rows = [sample(1, 10), sample(2, 18, 80), sample(3, 90, 9), sample(4, 100)]
         result = reader_window(rows, 12_000_000, 99_000_000)

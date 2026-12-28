@@ -729,6 +729,56 @@ python3 -m gazebo.trace_clock_delivery "$flight"
 python3 -m gazebo.inspect_timesync_pause "$flight"
 ```
 
+## PX4 queue timing on 4107
+
+The separate repeat in `output/gazebo/queue-timing-audit/coverage-4107`
+passed all five qualification checks. It completed 24/24 sections,
+confirmed 1,774/1,788 cells (99.22%), recorded no false-free cells or
+unsafe proposals, and landed and disarmed without GPS fusion. Minimum
+extra path clearance was 0.236 m. Checkpoints 21–24 retained a goal,
+so the late-view rule never changed a decision. This comparison leaves
+the frozen series at 4/10.
+
+The declared protocol and capture source hashes matched the failed
+late-view trial. The external sampler changed. Its separate copy in
+the trial directory matches the digest in `running.json`. The local
+single-use launcher is `output/gazebo/queue-timing-audit/coverage.py`.
+For another comparison use a fresh output directory and launch
+`gazebo.sample_queue_schedule` in place of the baseline sampler with
+the capture PID and flight directory. Keep the project root on PYTHONPATH.
+
+The longest voter gap lasted 88.687 ms and the longest estimator packet
+gap lasted 88.659 ms at nearly the same time. The counter reads around
+the voter gap began about 2.7 ms before it and ended about 4.6 ms after it.
+The seven state observations per thread fell inside the gap.
+
+| Linux thread | TID | Runnable wait (ms) | CPU time (ms) | State samples |
+|---|---:|---:|---:|---|
+| wq:manager | 403 | 0.000 | 0.000 | 7 sleeping |
+| wq:manager | 752 | 80.803 | 0.305 | 7 runnable |
+| wq:rate_ctrl | 716 | 80.844 | 0.176 | 7 runnable |
+| wq:INS0 | 753 | 0.327 | 0.355 | 7 sleeping |
+
+PX4 revision `d6f12ad1` schedules Sensors on `wq:nav_and_controllers`
+and the single-instance estimator on `wq:INS0`. The former name exceeds
+Linux's 15-byte thread-name limit. A worker can retain its creator's
+name, so the active manager thread is a candidate for the voter queue.
+The thread name alone cannot establish that identity. Wait counters can
+advance when a thread resumes. The samples support a scheduling delay
+during this interval, without establishing the cause of the earlier
+161 ms pause. That recording lacks queue samples.
+
+Clock confirmations continued during the voter pause. The peak native
+age of 67.925 ms occurred elsewhere, alongside a 40.819 ms voter gap.
+Inspect both intervals before drawing conclusions about clock stops.
+
+```bash
+flight=output/gazebo/queue-timing-audit/coverage-4107/flight
+python3 -m gazebo.trace_clock_delivery --mission-queues "$flight"
+python3 -m gazebo.trace_clock_delivery --mission-peak "$flight"
+python3 -m gazebo.inspect_clock_gap --mission-peak "$flight"
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.
