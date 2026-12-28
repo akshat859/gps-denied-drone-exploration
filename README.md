@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 429 |
+| Regression tests passing | 433 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -84,6 +84,9 @@ passed all checks and matched 7,257 replies to PX4 records.
 The [instrumented buffered flight](docs/nearby-exploration.md#instrumented-coverage)
 qualified at 99.38% with nearby exploration disabled. Peak clock age
 reached 97.21 ms against the unchanged 100 ms limit.
+The [instrumented follow-ups](docs/nearby-exploration.md#instrumented-follow-ups)
+stopped on clearance at seed 4103 and clock age at 4107. The three
+instrumented attempts are separate from the frozen series.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

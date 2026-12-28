@@ -418,6 +418,74 @@ python3 -m gazebo.inspect_clock_gap --mission-peak "$trial/flight"
 python3 -m gazebo.inspect_verification_retention "$trial"
 ```
 
+## Instrumented follow-ups
+
+Seeds 4103 and 4107 were chosen because they missed the coverage floor
+in the frozen series. Both used the 4105 buffered protocol, timing probe
+and scheduler sampler. One of these three instrumented flights qualified.
+They are a targeted comparison. The frozen series remains at 4/10.
+
+| Seed | Sections | Confirmed | Blocked / unknown | Peak native age (ms) | Expired waits / exchanges | Longest streak |
+|---|---:|---:|---:|---:|---:|---:|
+| 4103 | 10 | 1,720 (96.20%) | 49 / 19 | 87.289 | 412 / 42,242 | 2 |
+| 4105 | 24 | 1,777 (99.38%) | 11 / 0 | 97.207 | 33 / 70,866 | 2 |
+| 4107 | 7 | 1,575 (88.09%) | 41 / 172 | 102.940 | 247 / 27,145 | 3 |
+
+Both new flights landed and disarmed with GPS unfused, zero unsafe
+proposals and zero false-free cells. Minimum extra clearance was
+0.236 m on 4103 and 0.226 m on 4107. The control code and limits
+were unchanged. Each new flight had one offline reply pairing with
+a candidate one tick away, excluded from the strict match count.
+
+### Seed 4103 clearance stop
+
+At checkpoint 10 the route to (0.75, 0.75, 1.25) m passed the current
+map checks. At checkpoint 11 voxel (0, 0, 3) inside the starting
+envelope had changed from free to blocked. Recorded return count
+rose from six to seven. The subsequent 29 clear observations lacked
+the viewpoint separation needed for reconfirmation. The planner
+stopped with insufficient start clearance. Clock, pose, lifecycle
+and descent checks passed. Of 1,760 cells confirmed at least once,
+40 were no longer free on the last map. A useful replay is to check
+whether earlier points on the same route avoid historically disputed
+cells in the endpoint envelope while retaining a view of the goal.
+
+### Seed 4107 clock stop
+
+The controller rejected odometry at 100.965 ms native age during a
+hold. LAND completed 3.898 ms later. LiDAR continuity failed. All
+4,365 pose sends matched the flight log. The next accepted confirmation
+was sent 4.727 ms before rejection and recorded 1.975 ms afterward.
+
+The three consecutive expirations before the check are shown below.
+Times are wall milliseconds relative to each owner request. Negative
+offsets indicate an observation already received by the native reader.
+
+| Request simulation seconds | Native callback | Python read | Owner decision |
+|---:|---:|---:|---:|
+| 295.792 | −5.337 | 15.780 | 23.162 |
+| 295.800 | −7.533 | 7.617 | 25.204 |
+| 295.812 | −9.070 | 20.113 | 16.484 |
+
+The audit matches the exact simulation stamp and classifies each
+expired request against the existing 10 ms observation budget. In
+111 of 247 expirations the native callback was in time and the Python
+read was late. In the other 136 both timestamps were in time. Python
+records the read before acquiring the guard and notifying the owner,
+so an on-time read alone cannot establish when the owner could act.
+The next timing probe should measure those two steps and the owner's
+return to service. Preserve the existing rejection and landing behavior.
+
+The local runner is `output/gazebo/timesync-phase-audit/pair.py`.
+From the repository root in WSL, reproduce the analysis with
+
+```bash
+root=output/gazebo/timesync-phase-audit
+python3 -m gazebo.inspect_clock_expiries "$root"/coverage-{4103,4105,4107}/flight
+python3 -m gazebo.trace_clock_delivery "$root/coverage-4107/flight"
+python3 -m gazebo.inspect_clock_gap "$root/coverage-4107/flight"
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.
