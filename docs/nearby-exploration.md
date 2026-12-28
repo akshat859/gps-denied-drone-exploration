@@ -622,6 +622,57 @@ python3 -m gazebo.inspect_clock_expiries output/gazebo/clock-wake-audit/{default
 python3 -m gazebo.inspect_transit_clearance output/gazebo/timesync-phase-audit/coverage-4103/flight 10
 ```
 
+## Late exploration ties
+
+At checkpoint 22 of short-switch 4107, seven other first stops preserved
+the predicted view of (13, 0, 1) and left a route to (11, 5, 0).
+The replay chose (7.25, 3.75, 1.25) m after 2.502 m of travel, including
+the connector. From there, (5.75, 6.25, 0.75) m was 4.5 m away with
+5 m remaining over two sections. Both legs passed the map envelope and
+descent checks and had 0.250 m extra reference clearance each.
+
+On the recorded checkpoint 23 map the second target was still unknown
+and predicted visible from that second stop. The route there still fit
+from the proposed first stop and exceeded the budget from the recorded
+stop. That map came from the original flight. Only a new simulation
+can test the observations and replanning after the alternative turn.
+
+The offline rule considers new, non-transit exploration goals with one
+target and two to four sections left. It keeps the recorded choice if
+any other target remains reachable after it. Otherwise it compares
+unvisited first stops with exactly the same predicted target and ranks
+pairs by additional cells at the second view, then shorter onward and
+first distances, then coordinates. Unused first-section distance does
+not carry forward. Reference geometry and later maps only score the result.
+
+Of 847 checkpoints across 38 recordings, four matched the decision
+criteria. Three had no other target with an unvisited view in budget.
+Only short-switch 4107 changed. This gives one candidate for a controlled
+simulation and little evidence about general performance. The flight
+planner and frozen results are unchanged.
+
+Run from the repository root in Bash with the archived maps available.
+
+```bash
+root=output/gazebo
+base=$root/clock-delivery-control/full
+mapfile -t runs < <(python3 -c 'import json,sys
+for name in sorted({json.loads(line)["run"] for line in sys.stdin}):
+    print("output/gazebo/" + name)' < "$base/map-replay.jsonl")
+python3 -m gazebo.assess_late_views --replay-root "$base" "${runs[@]}"
+python3 -m gazebo.assess_late_views \
+  "$root"/timesync-phase-audit/coverage-{4103,4105,4107}/flight \
+  "$root"/clock-wake-audit/short/coverage-4107/flight \
+  "$root"/above-floor-audit/fresh-{4104,4108}/flight \
+  "$root"/buffer-audit/{fresh-4105,ram-4104,ram-4106,repeat-4108}/flight \
+  "$root"/clock-delivery-audit/ram-4105/flight \
+  "$root"/control-audit/ram-{4103,4105,4107}/flight \
+  "$root"/floor-audit/fresh-{4105,4108}/flight \
+  "$root"/local-exploration-audit/ram-{4103,4105}/flight \
+  "$root"/review-audit/ram-{4104,4106,4107}/flight \
+  "$root"/verification-view-audit/ram-{4103,4110}/flight
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.
