@@ -673,6 +673,62 @@ python3 -m gazebo.assess_late_views \
   "$root"/verification-view-audit/ram-{4103,4110}/flight
 ```
 
+## Late-view simulation
+
+`--late-views` enables the same selector in the above-floor simulator
+planner. It is mutually exclusive with the other planner experiments.
+Without the flag the buffered comparison planner is unchanged. Only
+the first leg becomes a proposed route. A changed snapshot records
+`survey_original_goal_m`, `survey_next_view_m`, `survey_next_distance_m`
+and `survey_next_targets`. These predictions provide no occupancy evidence.
+The next decision uses the new scans, pose and remaining budget.
+
+Rebuild the replay set in a new directory before capture. The replay
+checker is source-pinned, so earlier modes also need fresh replays.
+
+```bash
+python3 -m gazebo.check_floor_junction --above-floor --buffered --late-views \
+  NEW_REPLAY_DIRECTORY \
+  output/gazebo/fast-mapping-audit-2026-12-09/_fast_mapping_geometry.cpython-312-x86_64-linux-gnu.so
+```
+
+Use the same three planner flags with `gazebo.capture_floor_junction`,
+`--junction-replays NEW_REPLAY_DIRECTORY` and the matched `--short-switch`
+motion configuration. The local launcher is
+`output/gazebo/late-views-audit/coverage.py`. It uses a single-use
+output directory. Preserve that directory when preparing another trial.
+
+The source-pinned replay in `output/gazebo/late-views-audit/full`
+passed 586 checkpoints across 26 flights. All 565 proposed routes
+passed the checks with at least 0.245 m extra reference clearance.
+No false-free cells appeared. Only the short-switch 4107 checkpoint 22
+used the tie break, reproducing the 2.502 m first leg from raw scans.
+
+The fresh seed 4107 flight under `output/gazebo/late-views-audit/coverage-4107`
+failed qualification after 19 of 24 sections. It landed and disarmed
+with 1,772 of 1,788 cells confirmed (99.11%), no false-free cells,
+no unsafe proposals and 0.236 m minimum extra path clearance. Its
+route already differed by checkpoint 9. It stopped during section 20,
+before the first eligible decision at checkpoint 21. The rule had no
+effect on this flight. The frozen series remains at 4/10.
+
+The supervisor returned to warmup at a native receipt age of 101.711 ms.
+The 164.229 ms receipt gap included a 161.020 ms PX4 sensor voter gap
+and a 161.117 ms packet gap. The independent Gazebo reader received 19
+callbacks during the voter gap. Its longest overlapping native callback
+interval was 8.834 ms. All 63,190 eligible TIMESYNC replies matched
+native records. The recorded scheduler counters cover MAVLink and
+logger tasks but omit the PX4 sensor work queue. Sampling that queue
+alongside the existing counters would help distinguish a scheduling
+delay from a stall elsewhere in sensor delivery.
+
+```bash
+flight=output/gazebo/late-views-audit/coverage-4107/flight
+python3 -m gazebo.inspect_clock_gap "$flight"
+python3 -m gazebo.trace_clock_delivery "$flight"
+python3 -m gazebo.inspect_timesync_pause "$flight"
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.

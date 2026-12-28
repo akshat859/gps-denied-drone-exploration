@@ -2,7 +2,12 @@
 from itertools import product
 import unittest
 
-from gazebo.assess_late_views import choose, eligible
+from gazebo.above_floor import above_floor_survey
+from gazebo.check_floor_junction import planner_inputs
+from gazebo.late_views import (
+    ENVELOPE_RADIUS_M, LIDAR_OFFSET, ROUTE_BUDGET_M, VIEW_RANGE_M,
+    choose, eligible, late_view_survey, remaining_route_budget,
+)
 
 
 class LateViewsTest(unittest.TestCase):
@@ -19,6 +24,40 @@ class LateViewsTest(unittest.TestCase):
         return choose((3.26, .75, .75), self.original, self.selected, 2,
                       self.free, set(), set(visited),
                       lambda p, targets, *_: self.views.get(p, set()) & targets)
+
+    def survey(self, planner, sections=2, adjustment=0):
+        start = (3.26, .75, .75)
+        limit = remaining_route_budget(start, sections, ROUTE_BUDGET_M)
+        return planner(start, self.free, set(), ROUTE_BUDGET_M, ENVELOPE_RADIUS_M,
+                       view_range_m=VIEW_RANGE_M, sensor_height_m=LIDAR_OFFSET[2],
+                       max_goal_distance_m=limit + adjustment, excluded_goals=(),
+                       view_model=lambda p, cells, *_: self.views.get(p, set()) & cells)
+
+    def test_only_first_leg_is_proposed(self):
+        _, baseline, _ = self.survey(above_floor_survey)
+        self.assertEqual(baseline[-1], self.original)
+        outcome, path, proposal = self.survey(late_view_survey)
+        self.assertEqual(outcome, 'route_proposed')
+        self.assertEqual(path[-1], self.first)
+        self.assertEqual(proposal['survey_goal_m'], self.first)
+        self.assertEqual(proposal['survey_original_goal_m'], self.original)
+        self.assertEqual(proposal['survey_next_view_m'], self.second)
+        self.assertEqual(proposal['survey_target_voxels'], sorted(self.selected))
+        self.assertAlmostEqual(proposal['survey_full_route_distance_m'], 1.01)
+        self.assertFalse(proposal['survey_transit'])
+
+    def test_other_budgets_pass_through(self):
+        for args in ((1, 0), (5, 0), (2, -.01)):
+            self.assertEqual(self.survey(late_view_survey, *args),
+                             self.survey(above_floor_survey, *args))
+
+    def test_experiment_requires_matching_replays(self):
+        runs, files = planner_inputs(False, False, False, late_views=True)
+        self.assertEqual(runs['clock-wake-audit/short/coverage-4107/flight'], 23)
+        self.assertEqual({p.name for p in files}, {'late_views.py', 'inspect_verification_budget.py'})
+        self.assertEqual(planner_inputs(False, False, False), ({}, []))
+        with self.assertRaises(ValueError):
+            planner_inputs(False, False, True, late_views=True)
 
     def test_preserves_target_and_fits_exact_second_section(self):
         choice = self.decide()
