@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-from gazebo.analyze_supervisor_schedule import cpu_window, queue_window, summarize
+from gazebo.analyze_supervisor_schedule import cpu_window, queue_window, summarize, supervisor_window
 from gazebo.inspect_clock_gap import events, gazebo_steps, inspect, mission_peak, mission_window, px4_window
 
 
@@ -114,6 +114,7 @@ def trace(run, report):
             rows = [r for r in csv.DictReader(stream)
                     if lower <= int(r['before_ns']) <= upper]
         schedule = summarize(rows, ids, start - 30_000_000, end + 30_000_000)
+        schedule['native_gap_supervisor'] = supervisor_window(rows, ids, start, end)
         schedule['queue_windows'] = {
             name: queue_window(rows, w['start_host_ns'], w['end_host_ns'])
             for name, w in windows.items() if w}

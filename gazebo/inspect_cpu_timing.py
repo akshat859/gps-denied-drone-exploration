@@ -1,9 +1,12 @@
 """Compare unchanged supervisor CPU counters with Python clock delivery pauses."""
 import argparse
+from bisect import bisect_left, bisect_right
+from collections import Counter
 import csv
 import json
 from pathlib import Path
 
+from gazebo.analyze_supervisor_schedule import supervisor_window
 from gazebo.inspect_clock_gap import events, mission_window
 from gazebo.trace_clock_delivery import overlap
 
@@ -40,6 +43,34 @@ def plateaus(rows, cpus, start, end, threshold):
     return result
 
 
+def attach_supervisor(rows, ids, start, end, windows):
+    """Keep reads within 30 ms of each event, including overlapping events."""
+    ordered = sorted(windows, key=lambda w: w['start_ns'])
+    starts = [w['start_ns'] - 30_000_000 for w in ordered]
+    ends = [w['end_ns'] + 30_000_000 for w in ordered]
+    # A CPU plateau can outlast a nested reader pause.
+    for i in range(1, len(ends)):
+        ends[i] = max(ends[i-1], ends[i])
+    groups = [[] for w in ordered]
+    totals = {role: Counter() for role in ('owner', 'reader')}
+    for row in rows:
+        role = row['role']
+        if role not in ('owner', 'reader', 'native'):
+            continue
+        if role != 'native' and int(row['tid']) != ids[role]:
+            raise ValueError('Supervisor thread mismatch')
+        t = int(row['before_ns'])
+        if start <= t and int(row['after_ns']) <= end:
+            key = role if role != 'native' else f"native-{row['tid']}"
+            totals.setdefault(key, Counter())[row.get('last_cpu') or 'unknown'] += 1
+        for i in range(bisect_left(ends, t), bisect_right(starts, t)):
+            if t <= ordered[i]['end_ns'] + 30_000_000:
+                groups[i].append(row)
+    for w, samples in zip(ordered, groups):
+        w['supervisor'] = supervisor_window(samples, ids, w['start_ns'], w['end_ns'])
+    return totals
+
+
 def inspect(run, minimum_ms=40):
     if minimum_ms <= 0:
         raise ValueError('Expected positive threshold')
@@ -66,7 +97,8 @@ def inspect(run, minimum_ms=40):
                     raise ValueError('Missing clock step')
                 native = row['native_received_host_ns'] - previous['native_received_host_ns']
                 gaps.append(dict(start_ns=before, end_ns=now, ms=(now-before)/1e6,
-                                 native_ms=native/1e6))
+                                 native_ms=native/1e6,
+                                 delivery_after_ms=(now-row['native_received_host_ns'])/1e6))
         previous = row
         if now >= end:
             break
@@ -75,7 +107,14 @@ def inspect(run, minimum_ms=40):
     for p in flat:
         p['max_reader_overlap_ms'] = max((overlap(p['start_ns'], p['end_ns'],
             g['start_ns'], g['end_ns'])/1e6 for g in gaps), default=0)
-    return dict(minimum_ms=minimum_ms, unchanged=flat, reader_pauses=gaps)
+    result = dict(minimum_ms=minimum_ms, unchanged=flat, reader_pauses=gaps)
+    schedule = run/'supervisor-schedule.csv'
+    if schedule.exists():
+        ids = json.loads((run/'supervisor-tasks.json').read_text())
+        with schedule.open(newline='') as stream:
+            result['last_cpu_samples'] = attach_supervisor(
+                csv.DictReader(stream), ids, start, end, flat + gaps)
+    return result
 
 
 if __name__ == '__main__':

@@ -13,6 +13,7 @@ from gazebo.sample_supervisor_schedule import now, targets as baseline_targets
 # Long pthread names can leave a worker with its creator's name.
 # Keep duplicate names separate by TID, without inferring their workload.
 QUEUES = {'wq:INS0', 'wq:rate_ctrl', 'wq:nav_and_controllers'[:15], 'wq:manager'}
+STATE_ROLES = QUEUES | {'owner', 'reader', 'native'}
 
 
 def task_state(line):
@@ -73,7 +74,7 @@ def sample(parent, run):
                 try:
                     for file, role in targets(parent,ids).items():
                         counters = handles.enter_context(file.open())
-                        stat = handles.enter_context((file.parent/'stat').open()) if role in QUEUES else None
+                        stat = handles.enter_context((file.parent/'stat').open()) if role in STATE_ROLES else None
                         active.append((counters, file.parent.name, role, stat))
                 except (FileNotFoundError,ProcessLookupError):
                     if not parent.exists():

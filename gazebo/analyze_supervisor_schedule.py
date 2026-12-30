@@ -53,18 +53,35 @@ def cpu_window(rows, start, end):
 
 def queue_window(rows, start, end):
     """Enclose a PX4 emission gap with complete reads from each sampled queue."""
+    return thread_windows((r for r in rows if r['role'].startswith('wq:')), {}, start, end)
+
+
+def supervisor_window(rows, ids, start, end):
+    """Pair only the declared supervisor threads with this capture's gap."""
+    roles = ('owner', 'reader')
+    selected = (r for r in rows if r['role'] in (*roles, 'native'))
+    results = thread_windows(selected, ids, start, end)
+    by_role = {r['role']: r for r in results}
+    summary = {role: by_role.get(role) for role in roles}
+    summary['native'] = [r for r in results if r['role'] == 'native']
+    return summary
+
+
+def thread_windows(rows, ids, start, end):
     if start >= end:
-        raise ValueError('Expected increasing queue timestamps')
+        raise ValueError('Expected increasing thread timestamps')
     groups = defaultdict(list)
     for row in rows:
-        if row['role'].startswith('wq:'):
-            groups[row['role'], int(row['tid'])].append(row)
+        role, tid = row['role'], int(row['tid'])
+        if role in ('owner', 'reader') and ids[role] != tid:
+            raise ValueError('Supervisor thread mismatch')
+        groups[role, tid].append(row)
     threads = []
     for (role, tid), series in sorted(groups.items()):
         if (any(int(r['before_ns']) > int(r['after_ns']) for r in series)
                 or any(int(a['after_ns']) > int(b['before_ns'])
                        for a, b in zip(series, series[1:]))):
-            raise ValueError(f'Invalid queue read order for {role} {tid}')
+            raise ValueError(f'Invalid thread read order for {role} {tid}')
         left = next((i for i in reversed(range(len(series)))
                      if int(series[i]['after_ns']) <= start), None)
         right = next((i for i, r in enumerate(series) if int(r['before_ns']) >= end), None)
@@ -73,12 +90,12 @@ def queue_window(rows, start, end):
             continue
         samples = series[left:right+1]
         before, after = int(samples[0]['before_ns']), int(samples[-1]['after_ns'])
-        stats = summarize(samples, {}, before, after)['threads'][0]
+        stats = summarize(samples, ids, before, after)['threads'][0]
         # States are instantaneous observations. Counter deltas can include
         # runnable waits charged on resumption after the last emission.
         inside = [r for r in samples if start <= int(r['before_ns']) and int(r['after_ns']) <= end]
         states = Counter(r.get('state') or 'unknown' for r in inside)
-        if 'last_cpu' in samples[0]:
+        if inside and all(r.get('last_cpu') not in (None, '') and r.get('state') for r in inside):
             stats['last_cpu_by_state'] = {
                 state: Counter(int(r['last_cpu']) for r in inside if r['state'] == state)
                 for state in states}

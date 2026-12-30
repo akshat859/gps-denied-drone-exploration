@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 466 |
+| Regression tests passing | 469 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -106,6 +106,9 @@ found substantial CPU wait in two of the repeat's 12 long voter pauses.
 The [CPU timing comparison](docs/nearby-exploration.md#cpu-timing-on-4107)
 stopped after 21 sections. PX4 voter updates continued while the
 supervisor rejected stale clock evidence.
+Two [supervisor timing trials](docs/nearby-exploration.md#supervisor-thread-timing-on-4107)
+recorded a clock stop during hover and a separate flight that passed
+clock checks but ran out of reachable targets after 22 sections.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

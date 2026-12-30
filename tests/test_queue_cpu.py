@@ -2,9 +2,9 @@ import io
 import unittest
 
 from gazebo.analyze_supervisor_schedule import cpu_window, queue_window
-from gazebo.inspect_cpu_timing import plateaus
+from gazebo.inspect_cpu_timing import attach_supervisor, plateaus
 from gazebo.inspect_voter_pauses import attach_cpu_ticks
-from gazebo.sample_queue_schedule import cpu_ticks, task_state
+from gazebo.sample_queue_schedule import STATE_ROLES, cpu_ticks, task_state
 
 
 def row(t, cpu=5, busy=10, idle=30):
@@ -13,6 +13,46 @@ def row(t, cpu=5, busy=10, idle=30):
 
 
 class QueueCpuTests(unittest.TestCase):
+    def test_native_threads_do_not_share_counters(self):
+        self.assertIn('native', STATE_ROLES)
+        rows = [dict(row(t), tid=tid, role='native', last_cpu=cpu, state='R',
+                     cpu_ns=t, wait_ns=t*cpu, slices=t)
+                for t in (1, 15, 30) for tid, cpu in [(41, 3), (42, 7)]]
+        gap = dict(start_ns=10000000, end_ns=20000000)
+        totals = attach_supervisor(rows, {}, 0, 40000000, [gap])
+        self.assertEqual(totals['native-41'], {3: 3})
+        a, b = gap['supervisor']['native']
+        self.assertEqual(a['last_cpu_by_state'], {'R': {3: 1}})
+        self.assertEqual(b['last_cpu_by_state'], {'R': {7: 1}})
+        self.assertLess(a['wait_ms'], b['wait_ms'])
+
+    def test_supervisor_nested_events_keep_distinct_samples(self):
+        ids = dict(reader=41, owner=42)
+        self.assertTrue(set(ids) <= STATE_ROLES)
+        rows = [dict(row(t), tid=tid, role=role, last_cpu=cpu, state=state,
+                     cpu_ns=t, wait_ns=t, slices=t)
+                for t, cpu, state in [(1, 7, 'S'), (15, 7, 'R'), (30, 3, 'S'),
+                                      (45, 3, 'S'), (70, 7, 'R'), (101, 7, 'S')]
+                for role, tid in ids.items()]
+        outer = dict(start_ns=10000000, end_ns=100000000)
+        inner = dict(start_ns=20000000, end_ns=40000000)
+        totals = attach_supervisor(rows, ids, 10000000, 100000000, [inner, outer])
+        self.assertEqual(totals['reader'], {7: 2, 3: 2})
+        self.assertEqual(inner['supervisor']['owner']['last_cpu_by_state'], {'S': {3: 1}})
+        self.assertEqual(outer['supervisor']['reader']['last_cpu_by_state'],
+                         {'R': {7: 2}, 'S': {3: 2}})
+
+    def test_legacy_supervisor_samples_do_not_imply_placement(self):
+        rows = [dict(row(t), tid=41, role='reader', last_cpu='', state='',
+                     cpu_ns=t, wait_ns=t, slices=t) for t in (1, 15, 30)]
+        gap = dict(start_ns=10000000, end_ns=20000000)
+        totals = attach_supervisor(rows, dict(reader=41), 0, 40000000, [gap])
+        self.assertEqual(totals['reader'], {'unknown': 3})
+        self.assertNotIn('last_cpu_by_state', gap['supervisor']['reader'])
+        self.assertIsNone(gap['supervisor']['owner'])
+        with self.assertRaises(ValueError):
+            attach_supervisor(rows, dict(reader=42), 0, 40000000, [gap])
+
     def test_separate_processors_and_extend_only_unchanged_samples(self):
         rows = [row(t, cpu, busy=10 if cpu == 7 else t)
                 for t in range(0, 70, 10) for cpu in (3, 7)]

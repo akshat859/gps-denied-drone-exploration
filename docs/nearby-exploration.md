@@ -883,6 +883,71 @@ python3 -m gazebo.inspect_cpu_timing "$flight"
 python3 -m gazebo.inspect_voter_pauses "$flight"
 ```
 
+## Supervisor thread timing on 4107
+
+Two separate trials used the same declared protocol, capture source
+hashes and CPU allocation as the CPU timing comparison. The external
+sampler added state and last CPU for the Python owner and clock reader,
+then for each native reader process thread. Both trials failed
+qualification. The frozen series stays at 4/10.
+
+**First trial.** The simulator stopped during steady hover before the
+first map. The controller reported lost tracking or progress. Clock
+admission rejected a setpoint at a native age of 103.678 ms and the
+supervisor returned to warmup. Cleanup confirmed disarm. All 600 pose
+sends matched the ULog. No coverage score is available.
+
+The Gazebo step took 8.00 ms. Independent native clock callbacks were
+105.29 ms apart, with 114.66 ms between Python reads. CPU 3 counters
+were unchanged for 96.58 ms. In the 13 reads bracketing the native
+send gap, owner runnable wait increased by 101.31 ms. Nine interior
+samples showed the owner runnable with CPU 3 as its last processor.
+The Python reader accumulated 9.47 ms of wait. Native thread 419
+accumulated 97.39 ms, but its placement was unrecorded. The counters
+do not establish that both threads waited on the same CPU.
+
+**Second trial.** All seven native threads had separate scheduling
+records. The flight passed the clock, pose, lifecycle, coverage floor
+and descent checks. It landed and disarmed after 22/24 sections with
+1,775/1,788 cells confirmed (99.27%), no false-free cells or unsafe
+proposals, and 0.235 m minimum extra path clearance. All 10,124 pose
+sends matched the ULog. Peak native age was 93.022 ms.
+
+Across 124,117 observations per Python thread, the owner last ran
+on CPU 3 in 61,842 samples and CPU 7 in 62,275. The reader counts were
+62,595 and 61,522. Of three intervals with unchanged supervisor CPU
+counters for at least 40 ms, only one overlapped a reader pause of
+that length. The longest unchanged interval lasted 104.13 ms on
+CPU 3 without such a pause. The earlier joint delay did not recur.
+These data do not justify pinning the supervisor to either CPU.
+
+At checkpoint 22 the planner chose a 0.502 m route for (13, 0, 1).
+The late-view rule found no substitution. On that map, the ten
+unvisited one-section stops predicting that target left at least
+6 m to the view at (5.75, 6.25, 0.75) m, with 5 m left after a stop.
+Going directly to that view for (11, 5, 0) fit the 7.502 m budget
+exactly and had 0.250 m extra reference clearance. At checkpoint 23
+the nearest view was 8.001 m away with 5.001 m remaining. Compare
+target order in replay before changing the planner. The effect of
+the longer route on new observations is unknown.
+
+Each audit directory preserves a single-use launcher, the sampled
+flight and a copy of the external sampler with its hash in
+`coverage-4107/running.json`. The timing reports use the last CPU
+reported by Linux at each sample. Sleeping threads can retain the
+same CPU value across many reads. Missing placement stays unknown.
+
+```bash
+first=output/gazebo/supervisor-cpu-audit/coverage-4107/flight
+second=output/gazebo/native-cpu-audit/coverage-4107/flight
+python3 -m gazebo.inspect_cpu_timing "$first"
+python3 -m gazebo.trace_clock_delivery "$first"
+python3 -m gazebo.inspect_cpu_timing "$second"
+python3 -m gazebo.trace_clock_delivery --mission-peak "$second"
+python3 -m gazebo.assess_late_views "$second"
+python3 -m gazebo.inspect_frontier_access "$second" --output NEW_FRONTIER_REPORT.jsonl
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.
