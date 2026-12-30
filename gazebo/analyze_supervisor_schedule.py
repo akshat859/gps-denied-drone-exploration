@@ -6,6 +6,51 @@ import json
 from pathlib import Path
 
 
+def cpu_window(rows, start, end):
+    """Account for full tick increments between reads enclosing a pause."""
+    if start >= end:
+        raise ValueError('Invalid CPU window')
+    left = right = previous = None
+    samples = []
+    keys = ('busy', 'idle', 'iowait', 'steal')
+    for row in rows:
+        before, after = int(row['before_ns']), int(row['after_ns'])
+        if after < before or (previous is not None and before < int(previous['after_ns'])):
+            raise ValueError('Invalid CPU sample order')
+        if previous and (row['hz'] != previous['hz'] or row['cpu'] != previous['cpu']):
+            raise ValueError('Inconsistent CPU trace')
+        if after <= start:
+            left = row
+            samples.clear()
+        if right is None:
+            samples.append(row)
+        if before >= end and right is None:
+            right = row
+        previous = row
+    if left is None or right is None:
+        return dict(bracketed=False)
+    ticks = {k: int(right[k]) - int(left[k]) for k in keys}
+    hz = int(left['hz'])
+    if hz <= 0 or min(ticks.values()) < 0:
+        raise ValueError('Invalid CPU tick counters')
+    total = sum(ticks.values())
+    # Short windows may account for much less CPU time than elapsed time.
+    # Report the raw increments, including runs of unchanged readings.
+    first = samples[0]
+    flat_ns = peak_ns = 0
+    for a, b in zip(samples, samples[1:]):
+        peak_ns = max(peak_ns, int(b['after_ns']) - int(a['after_ns']))
+        if any(a[k] != b[k] for k in keys):
+            first = b
+        flat_ns = max(flat_ns, int(b['before_ns']) - int(first['after_ns']))
+    return dict(bracketed=True, hz=hz, ticks=ticks, samples=len(samples),
+                accounted_ms=1000*total/hz, peak_sample_gap_ms=peak_ns/1e6,
+                unchanged_ms=flat_ns/1e6,
+                busy_fraction_of_ticks=ticks['busy']/total if total else None,
+                leading_ms=(start-int(left['before_ns']))/1e6,
+                trailing_ms=(int(right['after_ns'])-end)/1e6)
+
+
 def queue_window(rows, start, end):
     """Enclose a PX4 emission gap with complete reads from each sampled queue."""
     if start >= end:
@@ -31,8 +76,12 @@ def queue_window(rows, start, end):
         stats = summarize(samples, {}, before, after)['threads'][0]
         # States are instantaneous observations. Counter deltas can include
         # runnable waits charged on resumption after the last emission.
-        states = Counter(r.get('state') or 'unknown' for r in samples
-                         if start <= int(r['before_ns']) and int(r['after_ns']) <= end)
+        inside = [r for r in samples if start <= int(r['before_ns']) and int(r['after_ns']) <= end]
+        states = Counter(r.get('state') or 'unknown' for r in inside)
+        if 'last_cpu' in samples[0]:
+            stats['last_cpu_by_state'] = {
+                state: Counter(int(r['last_cpu']) for r in inside if r['state'] == state)
+                for state in states}
         stats.update(bracketed=True, states_inside=states,
                      leading_ms=(start-before)/1e6, trailing_ms=(after-end)/1e6)
         threads.append(stats)

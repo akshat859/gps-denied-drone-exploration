@@ -824,6 +824,65 @@ python3 -m gazebo.inspect_voter_pauses --minimum-ms 30 \
   output/gazebo/queue-timing-audit/coverage-4107/flight
 ```
 
+## CPU timing on 4107
+
+The separate run in `output/gazebo/cpu-timing-audit/coverage-4107`
+failed qualification after 21/24 sections with 1,758/1,788 confirmed
+cells (98.32%). It landed and disarmed with no false-free cells or
+unsafe proposals. Minimum extra path clearance was 0.231 m. All 10,364
+pose sends matched the ULog. The late-view rule remained unused.
+The declared protocol and capture source hashes matched the qualifying
+queue-timing repeat. The external sampler changed. The frozen series
+remains at 4/10.
+
+The admission gate rejected an odometry send at a native clock age of
+104.631 ms. The peer age was 5.267 ms. During the 106.068 ms native
+send gap the longest voter interval was 8.636 ms. The longest gap
+between Python clock reads was 76.200 ms while the corresponding native
+callbacks arrived 7.964 ms apart. The interpreter wake probe recorded
+an overlapping 80.397 ms gap without an overlapping recorded collection.
+
+The sampler read Linux CPU counters at 100 ticks per second. Reads
+bracketing the native send gap extended 6.65 ms before and 4.27 ms
+after it. The 12 samples were at most 13.51 ms apart.
+
+| Assigned task | CPU | Busy ticks | Idle ticks | Longest unchanged interval (ms) |
+|---|---:|---:|---:|---:|
+| PX4 | 5 | 0 | 11 | 0 |
+| PX4 | 6 | 0 | 11 | 0 |
+| Supervisor | 3 | 1 | 10 | 10.28 |
+| Supervisor | 7 | 0 | 2 | 85.90 |
+
+CPU 7 accounted for just 20 ms across the roughly 117 ms bracket.
+Zero busy ticks cannot establish that the processor was idle throughout.
+The whole-mission analysis counts only samples inside the mission and
+breaks runs of unchanged counters when reads are over 20 ms apart.
+It found four intervals of at least 40 ms, all on CPU 7. Two overlapped
+the two longest Python reader pauses (94.63 and 76.20 ms) by 73.00 and
+72.16 ms respectively. The second interval ends earlier in this analysis
+because the next sample followed LAND.
+
+Across 167,484 voter intervals, 11 lasted at least 40 ms. Nine had less
+than 1 ms of measured wait on every sampled queue. During a separate
+59.35 ms pause, INS0 showed 59.06 ms of wait and last ran on CPU 5
+at both interior samples. A 68.38 ms sample gap limits attribution.
+Keep CPU placement unchanged. The next comparison should record the
+last CPU and state of the Python reader and owner alongside the queue
+threads. This run measured last CPU only for PX4 work queues and cannot
+identify which CPU was running the reader.
+
+The single-use launcher is `output/gazebo/cpu-timing-audit/coverage.py`.
+Preserve the copied sampler and digest with this run. Reproduce the
+analysis from the repository root with these commands.
+
+```bash
+flight=output/gazebo/cpu-timing-audit/coverage-4107/flight
+python3 -m gazebo.inspect_clock_gap "$flight"
+python3 -m gazebo.trace_clock_delivery "$flight"
+python3 -m gazebo.inspect_cpu_timing "$flight"
+python3 -m gazebo.inspect_voter_pauses "$flight"
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.

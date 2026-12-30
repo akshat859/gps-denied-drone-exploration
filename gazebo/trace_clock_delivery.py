@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-from gazebo.analyze_supervisor_schedule import queue_window, summarize
+from gazebo.analyze_supervisor_schedule import cpu_window, queue_window, summarize
 from gazebo.inspect_clock_gap import events, gazebo_steps, inspect, mission_peak, mission_window, px4_window
 
 
@@ -117,6 +117,14 @@ def trace(run, report):
         schedule['queue_windows'] = {
             name: queue_window(rows, w['start_host_ns'], w['end_host_ns'])
             for name, w in windows.items() if w}
+        if (run/'cpu-ticks.csv').exists():
+            partition = json.loads((run/'capture-events.json').read_text())['simulator_cpu_partition']
+            with (run/'cpu-ticks.csv').open(newline='') as stream:
+                ticks = [r for r in csv.DictReader(stream)
+                         if start - 30_000_000 <= int(r['before_ns']) <= end + 30_000_000]
+            schedule['native_gap_cpus'] = {
+                group: {cpu: cpu_window((r for r in ticks if int(r['cpu']) == cpu), start, end)
+                        for cpu in partition[group]} for group in ('px4', 'supervisor')}
     return dict(native=gap, reader=reader, shared_silence_ms=shared,
                 px4_window=report['px4_window'], schedule=schedule)
 

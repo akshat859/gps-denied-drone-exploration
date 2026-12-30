@@ -5,7 +5,7 @@ import csv
 import json
 from pathlib import Path
 
-from gazebo.analyze_supervisor_schedule import queue_window
+from gazebo.analyze_supervisor_schedule import cpu_window, queue_window
 from gazebo.inspect_clock_gap import events, gazebo_steps, mission_window, timestamp
 from gazebo.trace_clock_delivery import reader_window
 
@@ -44,21 +44,33 @@ def pauses(lines, start, end, minimum_ns):
     return intervals, gaps
 
 
-def attach_queues(gaps, rows):
-    """Read the schedule once, retaining only samples near qualifying gaps."""
+def near_gaps(gaps, rows):
+    """Read a trace once, retaining only samples near qualifying gaps."""
     starts = [g['start_host_ns'] - 30_000_000 for g in gaps]
     ends = [g['end_host_ns'] + 30_000_000 for g in gaps]
     groups = [[] for g in gaps]
     for row in rows:
-        if not row['role'].startswith('wq:'):
-            continue
         t = int(row['before_ns'])
         for i in range(bisect_left(ends, t), bisect_right(starts, t)):
             groups[i].append(row)
-    for gap, samples in zip(gaps, groups):
+    return zip(gaps, groups)
+
+
+def attach_queues(gaps, rows):
+    queues = (r for r in rows if r['role'].startswith('wq:'))
+    for gap, samples in near_gaps(gaps, queues):
         gap['queues'] = queue_window(samples, gap['start_host_ns'], gap['end_host_ns'])
         waits = [q['wait_ms'] for q in gap['queues'] if q['bracketed']]
         gap['max_observed_wait_ms'] = max(waits, default=None)
+
+
+def attach_cpu_ticks(gaps, rows, cpus):
+    relevant = (r for r in rows if int(r['cpu']) in cpus)
+    for gap, samples in near_gaps(gaps, relevant):
+        gap['cpu_activity'] = {
+            cpu: cpu_window((r for r in samples if int(r['cpu']) == cpu),
+                            gap['start_host_ns'], gap['end_host_ns'])
+            for cpu in cpus}
 
 
 def inspect(run, minimum_ms=40):
@@ -68,6 +80,10 @@ def inspect(run, minimum_ms=40):
     if gaps:
         with (run/'supervisor-schedule.csv').open(newline='') as stream:
             attach_queues(gaps, csv.DictReader(stream))
+        if (run/'cpu-ticks.csv').exists():
+            capture = json.loads((run/'capture-events.json').read_text())
+            with (run/'cpu-ticks.csv').open(newline='') as stream:
+                attach_cpu_ticks(gaps, csv.DictReader(stream), capture['simulator_cpu_partition']['px4'])
         callbacks = list(events(run/'peer-clock.jsonl'))
         timestamps = [r['native_received_host_ns'] for r in callbacks]
         reads = [r['host_ns'] for r in callbacks]
