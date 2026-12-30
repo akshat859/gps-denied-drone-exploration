@@ -1065,6 +1065,61 @@ of the unresolved cells near (8–10, 2, 0) and whether those views
 could preserve the final approach. The distant-first maneuver still
 needs a fresh flight that exercises it. The frozen series stays at 4/10.
 
+## Shortening a retained exploration route
+
+The distant-first flight finished one cell short. On the final map
+five reference cells were still unknown. At checkpoint 24 the three
+clear shortest grid paths to the selected endpoint offered no
+consistent passing view of those cells across the 28 sensitivity
+cases. A more promising opportunity appeared at checkpoint 10.
+
+The offline rule examines retained exploration goals requiring two
+sections. A candidate must reach an unvisited stop in one section,
+predict every retained target at rest and add at least one frontier
+above or at floor level. Any predicted view at the original transit
+stop or destination that would be lost must remain visible in motion
+in every sensitivity case. Ranking favors more added cells, fewer
+views dependent on motion and shorter distance. The rule uses only
+the current snapshot and request. Reference geometry, the next map
+and the final unknown cells enter the subsequent evaluation only.
+
+The audit covered 887 checkpoints from 41 flights with maps, including
+the ten original trials. Of 75 eligible decisions, two offered a
+shortcut. Neither was on a qualifying flight. Both routes passed
+the clearance checks on their respective saved maps.
+
+| Flight and checkpoint | Recorded distance | Alternative | Extra clearance | Added reference targets |
+|---|---:|---:|---:|---:|
+| Distant-first 4107, 10 | 3.001 m | 2.001 m | 0.250 m | 2 |
+| Floor correction 4108, 18 | 3.501 m | 1.501 m | 0.250 m | 2 |
+
+For 4107 the alternative at (1.75, 1.75, 1.75) m kept target
+(0, 1, 1) and predicted at least 14 consecutive views of transit
+cell (1, 3, 1). Of the three extra predictions, (0, 0, 1) and
+(9, 0, 0) were in the reference free set. The recorded flight
+eventually confirmed both, so neither represents a guaranteed gain.
+
+On the recorded checkpoint 11 map, the proposed origin had ten
+one-section views covering three final unknowns. One view covered
+both (11, 0, 0) and (11, 1, 0). Other views reached (8, 2, 0).
+The recorded origin had none. The comparison keeps the next map and
+visited list fixed. A different flight could change both. No live
+planner or acceptance criteria changed.
+
+To reproduce from the repository root in Bash, run the following
+against the saved flights with maps.
+
+```bash
+root=output/gazebo
+python3 -m gazebo.assess_retained_views "$root"/reference-series-01/41{01..10}/flight
+for score in "$root"/*-audit/*/score/qualification.json "$root"/clock-wake-audit/short/*/score/qualification.json; do
+  flight="${score%/score/qualification.json}/flight"
+  if test -f "$flight/handoff_map-01.json"; then
+    python3 -m gazebo.assess_retained_views "$flight"
+  fi
+done
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.

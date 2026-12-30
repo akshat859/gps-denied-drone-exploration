@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 476 |
+| Regression tests passing | 480 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -42,6 +42,10 @@ three cells. In the [ten-trial repeatability study](docs/reference-series-01.md)
 four flights qualified and seven completed all 24 sections. All ten
 landed and disarmed with zero false-free cells and zero unsafe proposals.
 The ten-of-ten repeatability requirement remains open.
+**The 4/10 result belongs to series 01.** No later configuration has
+completed a new ten-seed series. Run `python3 -m gazebo.report_repeatability`
+to [check the planned trials and separate experiments](docs/reference-series-01.md#reading-the-score).
+
 An [experimental wall–floor correction](docs/floor-junction.md) recovered
 two blocked routes in replay. With below-floor exploration targets
 excluded, both follow-up flights finished all 24 sections but missed
@@ -114,6 +118,9 @@ found a route to the distant cell with a predicted view of the nearer
 cell along the way. The [distant-first trial](docs/nearby-exploration.md#distant-first-simulation)
 completed all 24 sections with 1,770 confirmed cells, one short of
 qualification. The rule triggered only in replay.
+A [checkpoint 10 replay](docs/nearby-exploration.md#shortening-a-retained-exploration-route)
+found an earlier view that could save one section and bring three
+missed floor cells within reach.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

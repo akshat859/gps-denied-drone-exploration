@@ -38,6 +38,29 @@ Across 220 completed sections, minimum extra clearance was 0.216 m
 and maximum path error was 0.034 m. There were no false-free cells
 or unsafe proposals.
 
+## Reading the score
+
+The denominator is the ten seeds in the original plan. A later success
+on a seed leaves that seed's original result intact. There is no
+ten-seed result for the latest planner. To measure it, freeze one
+configuration and score a fresh series in a separate directory with
+each planned seed counted once.
+
+Run `python3 -m gazebo.report_repeatability` from the repository root
+with the local archives present. The report checks each recorded launch
+against the attempt seed, re-evaluates the qualification summary and
+compares it with the saved result. Missing planned evidence stops the
+report. The separate inventory includes scored attempts under
+`output/gazebo/*-audit/` and can grow as new experiments are archived.
+
+At the distant-first checkpoint that inventory contained 32 attempts
+over seven distinct seeds. Seven qualified. Eight completed the route
+but missed only the cell minimum. Seven ran out of reachable frontiers,
+one lost starting clearance and nine had other failures. The attempts
+used different planners, timing settings and sampling configurations,
+and repeatedly targeted difficult seeds. Their combined count cannot
+estimate the pass rate of any single configuration.
+
 ## Repeated clearance loss
 
 At checkpoint 10 of seed 4105 and checkpoint 21 of seed 4108, the
