@@ -779,6 +779,51 @@ python3 -m gazebo.trace_clock_delivery --mission-peak "$flight"
 python3 -m gazebo.inspect_clock_gap --mission-peak "$flight"
 ```
 
+## Voter pauses across 4107 flights
+
+`gazebo.inspect_voter_pauses` examines consecutive PX4 sensor voter
+emissions from clock gate opening through the first completed LAND
+command. It counts intervals overlapping that window and reports their
+full duration and mission overlap separately. The 40 ms filter selects
+events for analysis only. All qualification limits are unchanged.
+
+| Recording | Voter intervals | At least 40 ms | Longest (ms) | Queue samples |
+|---|---:|---:|---:|---|
+| Short switch | 180,656 | 5 | 54.939 | Unavailable |
+| Late views | 158,087 | 9 | 161.020 | Unavailable |
+| Queue timing | 182,381 | 12 | 88.687 | All four threads around every gap |
+
+The failed late-view flight's 161.020 ms interval overlapped the mission
+by 108.219 ms. Requiring the next voter emission before LAND would
+exclude the stop itself. The independent reader received 19 callbacks
+inside this gap, with at most 8.834 ms of silence. The earlier capture
+cannot establish whether the voter was waiting for CPU time.
+
+On the qualifying queue-timing repeat, the 45.04 and 88.69 ms gaps
+had maximum observed per-thread waits of 36.63 and 80.84 ms respectively.
+In the ten other gaps the largest wait was 1.56 ms. Across those ten,
+the longest overlapping callback intervals ranged from 8.3 to 37.6 ms.
+The report matches each selected callback interval to a Gazebo step
+using simulation timestamps. For instance, the 37.6 ms callback interval
+matched a 22.1 ms source step. The measurements span different clocks
+and capture points and cannot establish where all the delay arose.
+
+At a 30 ms filter all 45 intervals had complete queue brackets. The same
+two events had the largest waits. Each counter delta includes the edges
+between the pause and its surrounding reads. Missing counters produce
+a null maximum. Keep the current CPU placement for now. The next useful
+comparison would record the last CPU of each worker and per-CPU activity
+on PX4 CPUs 5 and 6 to test whether the long waits coincide with load
+on one or both CPUs.
+
+```bash
+for trial in clock-wake-audit/short late-views-audit queue-timing-audit; do
+  python3 -m gazebo.inspect_voter_pauses "output/gazebo/$trial/coverage-4107/flight"
+done
+python3 -m gazebo.inspect_voter_pauses --minimum-ms 30 \
+  output/gazebo/queue-timing-audit/coverage-4107/flight
+```
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.

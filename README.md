@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 454 |
+| Regression tests passing | 458 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -101,6 +101,8 @@ gap after 19 sections, before the planner could use the rule.
 A [repeat with PX4 queue sampling](docs/nearby-exploration.md#px4-queue-timing-on-4107)
 passed all 24 sections with 1,774 confirmed cells. The late-view rule
 was unused. The frozen series stays at 4/10.
+The [full-flight timing analysis](docs/nearby-exploration.md#voter-pauses-across-4107-flights)
+found substantial CPU wait in two of the repeat's 12 long voter pauses.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.
