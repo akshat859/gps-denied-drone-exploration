@@ -25,7 +25,7 @@ def check_next(choice, snapshot, request):
                 original_reachable=bool(route(choice['original'], second, free, hits, limit)))
 
 
-def evaluate(run, room, obstacles, replay_root=None):
+def evaluate(run, room, obstacles, replay_root=None, *, target_order=False):
     folder = run if replay_root is None else (
         replay_root / run.resolve().relative_to(Path('output/gazebo').resolve()))
     files = sorted(folder.glob('handoff_map-*.json'))
@@ -42,12 +42,21 @@ def evaluate(run, room, obstacles, replay_root=None):
         if not request.get('propose_route', True) or not eligible(snapshot, sections):
             continue
         free, hits = (set(map(tuple, snapshot[k])) for k in ('free', 'blocked'))
-        choice = choose(tuple(snapshot['position_m']), tuple(snapshot['survey_goal_m']),
-                        set(map(tuple, snapshot['survey_target_voxels'])), sections,
-                        free, hits, set(map(tuple, request['visited_goals'])),
-                        viewpoint_model(snapshot, request).visible)
+        start = tuple(snapshot['position_m'])
+        original = tuple(snapshot['survey_goal_m'])
+        inputs = (set(map(tuple, snapshot['survey_target_voxels'])), sections,
+                  free, hits, set(map(tuple, request['visited_goals'])),
+                  viewpoint_model(snapshot, request).visible)
+        choice = choose(start, original, *inputs)
         counts[choice['status']] += 1
-        if choice['status'] != 'changed':
+        if target_order and choice['status'] == 'stranded':
+            from gazebo.assess_target_order import compare
+            choice = compare(start, *inputs)
+            if choice is None:
+                continue
+            choice.update(status='distant_first', original=original,
+                          original_m=snapshot['survey_full_route_distance_m'])
+        elif choice['status'] != 'changed':
             continue
         # Reference geometry and later observations are scoring inputs only.
         choice.update(checkpoint=i, sections=sections,
@@ -63,7 +72,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('runs', nargs='+', type=Path)
     parser.add_argument('--replay-root', type=Path)
+    parser.add_argument('--target-order', action='store_true',
+                        help='Also score distant routes when separate stops cannot fit')
     args = parser.parse_args()
     room, obstacles = read_room(Path('gazebo/worlds/partitioned_inspection.sdf'))
     for run in args.runs:
-        print(json.dumps(evaluate(run, room, obstacles, args.replay_root)))
+        print(json.dumps(evaluate(run, room, obstacles, args.replay_root,
+                                  target_order=args.target_order)))

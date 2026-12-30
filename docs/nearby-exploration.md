@@ -660,7 +660,7 @@ mapfile -t runs < <(python3 -c 'import json,sys
 for name in sorted({json.loads(line)["run"] for line in sys.stdin}):
     print("output/gazebo/" + name)' < "$base/map-replay.jsonl")
 python3 -m gazebo.assess_late_views --replay-root "$base" "${runs[@]}"
-python3 -m gazebo.assess_late_views \
+captured=(
   "$root"/timesync-phase-audit/coverage-{4103,4105,4107}/flight \
   "$root"/clock-wake-audit/short/coverage-4107/flight \
   "$root"/above-floor-audit/fresh-{4104,4108}/flight \
@@ -671,6 +671,8 @@ python3 -m gazebo.assess_late_views \
   "$root"/local-exploration-audit/ram-{4103,4105}/flight \
   "$root"/review-audit/ram-{4104,4106,4107}/flight \
   "$root"/verification-view-audit/ram-{4103,4110}/flight
+)
+python3 -m gazebo.assess_late_views "${captured[@]}"
 ```
 
 ## Late-view simulation
@@ -946,6 +948,55 @@ python3 -m gazebo.inspect_cpu_timing "$second"
 python3 -m gazebo.trace_clock_delivery --mission-peak "$second"
 python3 -m gazebo.assess_late_views "$second"
 python3 -m gazebo.inspect_frontier_access "$second" --output NEW_FRONTIER_REPORT.jsonl
+```
+
+## Seeing the near target in motion
+
+At checkpoint 22 of the native CPU trial, going straight to
+(5.75, 6.25, 0.75) m for cell (11, 5, 0) leaves a predicted sight
+line to (13, 0, 1) during the first section. The path passes
+(7.25, 1.75, 0.75) m without stopping and reaches its first handoff
+at (7.25, 2.75, 0.75) m after 2.502 m. The remaining 5 m use the
+entire two-section allowance. The envelope and descent checks passed
+on the saved map and both parts had 0.250 m extra reference clearance.
+The distant view remained reachable from the proposed handoff on the
+next recorded map. The actual short route confirmed the near cell
+but left the distant view out of reach.
+
+The offline comparison runs only when the existing late-view rule
+cannot fit separate stops. It reconstructs the first section with
+the route cap, combines straight segments and samples the commanded
+motion profile at the 200 ms mapping interval. It uses the current
+heading and calibrated level LiDAR model. The four starting phases
+(0, 50, 100 and 150 ms) each yielded 20 consecutive predicted views
+of the near cell. Repeating with a 3 cm offset in either direction
+along each axis gave a minimum of 17 across all 28 cases. This tests
+position sensitivity only. Actual attitude, scan pairing and returns
+can differ. No prediction enters the map or the live planner.
+
+Across 937 checkpoints from 42 recordings, six decisions met the
+late-view criteria. Four had no second view. The short-switch case
+could use separate stops. Only the native CPU case produced a new
+distant-first candidate.
+
+For an independent check, the 27 captured flights supplied 74 completed
+sections with at most four sections left and a following map. The audit
+excluded targets predicted visible at any stationary waypoint. It found
+19 cell observations predicted during motion in all 28 cases. The next
+maps classified 15 as free and four as blocked, all consistent with
+the reference layout. Eight observations had at least 17 consecutive
+predictions in every case, including six free and two blocked. These
+are observations on the same layout. They cannot establish which
+scans resolved a cell or whether the alternative flight would qualify.
+
+Reuse the Bash arrays and paths from [Late exploration ties](#late-exploration-ties)
+to reproduce both checks. The hover-only attempt had no maps.
+
+```bash
+trials=("${captured[@]}" "$root"/{late-views,queue-timing,cpu-timing,native-cpu}-audit/coverage-4107/flight)
+python3 -m gazebo.assess_late_views --target-order --replay-root "$base" "${runs[@]}"
+python3 -m gazebo.assess_late_views --target-order "${trials[@]}"
+python3 -m gazebo.check_moving_views "${trials[@]}"
 ```
 
 ## Reproduction
