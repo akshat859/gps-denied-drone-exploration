@@ -33,7 +33,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 474 |
+| Regression tests passing | 476 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -111,7 +111,9 @@ recorded a clock stop during hover and a separate flight that passed
 clock checks but ran out of reachable targets after 22 sections.
 An [offline target-order replay](docs/nearby-exploration.md#seeing-the-near-target-in-motion)
 found a route to the distant cell with a predicted view of the nearer
-cell along the way. This route has yet to be flown.
+cell along the way. The [distant-first trial](docs/nearby-exploration.md#distant-first-simulation)
+completed all 24 sections with 1,770 confirmed cells, one short of
+qualification. The rule triggered only in replay.
 The [offline follow-up](docs/nearby-exploration.md#isolating-the-half-gain-rule)
 found eight more candidate routes and traced the 4105 rejection to
 stale native and peer timestamps. The live limits remain unchanged.

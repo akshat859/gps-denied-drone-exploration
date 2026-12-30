@@ -64,7 +64,7 @@ def choose(start, original, selected, sections, free, hits, visited, predict):
                 first_m=initial, onward_m=distance, onward_limit_m=onward_limit, legs=legs)
 
 
-def late_view_survey(position, free, hits, budget_m, radius, **options):
+def late_view_survey(position, free, hits, budget_m, radius, *, distant_first=False, **options):
     original = above_floor_survey(position, free, hits, budget_m, radius, **options)
     outcome, path, survey = original
     limit = options.get('max_goal_distance_m')
@@ -75,9 +75,21 @@ def late_view_survey(position, free, hits, budget_m, radius, **options):
         remaining_route_budget(position, n, budget_m), limit, rel_tol=0, abs_tol=1e-9)), 0)
     if not eligible(survey, sections) or tuple(survey['survey_goal_m']) != path[-1]:
         return original
-    choice = choose(position, path[-1], set(map(tuple, survey['survey_target_voxels'])),
-                    sections, free, hits, set(map(tuple, options['excluded_goals'])),
-                    options['view_model'])
+    inputs = (set(map(tuple, survey['survey_target_voxels'])), sections, free, hits,
+              set(map(tuple, options['excluded_goals'])), options['view_model'])
+    choice = choose(position, path[-1], *inputs)
+    if distant_first and choice['status'] == 'stranded':
+        from gazebo.assess_target_order import compare
+        via = compare(position, *inputs)
+        if via is not None:
+            # Retain only the distant goal for revalidation at the next handoff.
+            # The passing view is a forecast, never a map update.
+            return outcome, via['legs'][0], dict(
+                survey, survey_goal_m=via['second'], survey_transit=True,
+                survey_target_voxels=via['additional'],
+                survey_full_route_distance_m=via['first_m'] + via['onward_m'],
+                survey_original_goal_m=path[-1], survey_passing_targets=via['selected'],
+                survey_passage_forecast=via['passage'])
     if choice['status'] != 'changed':
         return original
     # Commit only the first view. Replan from fresh measurements at arrival.

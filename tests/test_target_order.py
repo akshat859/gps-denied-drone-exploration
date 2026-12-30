@@ -8,9 +8,59 @@ from unittest.mock import patch
 
 from gazebo.assess_target_order import compare, passage
 from gazebo.check_moving_views import evaluate
+from gazebo.check_floor_junction import planner_inputs
+from gazebo.late_views import (
+    ENVELOPE_RADIUS_M, LIDAR_OFFSET, ROUTE_BUDGET_M, VIEW_RANGE_M,
+    late_view_survey, remaining_route_budget,
+)
 
 
 class TargetOrderTests(unittest.TestCase):
+    def test_distant_mode_pins_forecast_and_both_replay_cases(self):
+        runs, sources = planner_inputs(False, False, False, distant_first=True)
+        self.assertEqual(runs['native-cpu-audit/coverage-4107/flight'], 23)
+        self.assertEqual(runs['clock-wake-audit/short/coverage-4107/flight'], 23)
+        self.assertIn(Path('gazebo/assess_target_order.py'), sources)
+        with self.assertRaises(ValueError):
+            planner_inputs(False, False, False, late_views=True, distant_first=True)
+
+    def test_transit_keeps_only_distant_target_and_revalidates_from_fresh_map(self):
+        free = set(product(range(20), range(3), range(3)))
+        original_free = free.copy()
+        start, goal = (3.26, .75, .75), (8.25, .75, .75)
+        near, far = (-1, 1, 1), (20, 1, 1)
+
+        def predict(p, cells, *_):
+            if p == goal:
+                return cells & {far}
+            return cells & {near} if 4 < p[0] < 5 else set()
+
+        def survey(p, sections, **options):
+            return late_view_survey(
+                p, free, set(), ROUTE_BUDGET_M, ENVELOPE_RADIUS_M,
+                view_range_m=VIEW_RANGE_M, sensor_height_m=LIDAR_OFFSET[2],
+                view_model=predict, excluded_goals=(),
+                max_goal_distance_m=remaining_route_budget(p, sections, ROUTE_BUDGET_M),
+                **options)
+
+        _, old_path, old = survey(start, 2)
+        self.assertEqual(old_path[-1], (4.25, .75, .75))
+        self.assertNotIn('survey_passage_forecast', old)
+        _, leg, proposal = survey(start, 2, distant_first=True)
+        self.assertTrue(proposal['survey_transit'])
+        self.assertEqual(leg[-1], (5.75, .75, .75))
+        self.assertEqual(proposal['survey_goal_m'], goal)
+        self.assertEqual(proposal['survey_target_voxels'], [far])
+        self.assertEqual(proposal['survey_passing_targets'], [near])
+        self.assertAlmostEqual(proposal['survey_full_route_distance_m'], 5.01)
+        self.assertEqual(free, original_free)
+        _, onward, retained = survey(leg[-1], 1, previous=proposal, distant_first=True)
+        self.assertTrue(retained['survey_goal_retained'])
+        self.assertEqual(onward[-1], goal)
+        free.remove((14, 1, 0))
+        _, revised, _ = survey(leg[-1], 1, previous=proposal, distant_first=True)
+        self.assertFalse(revised and revised[-1] == goal)
+
     def test_flown_comparison_excludes_stationary_views_and_keeps_unknowns(self):
         with TemporaryDirectory() as tmp:
             run = Path(tmp)

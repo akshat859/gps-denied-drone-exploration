@@ -25,9 +25,18 @@ NEARBY_RUNS = {
 }
 
 
-def planner_inputs(late_review, verification_view, nearby, late_views=False):
-    if sum((late_review, verification_view, nearby, late_views)) > 1:
+def planner_inputs(late_review, verification_view, nearby, late_views=False, distant_first=False):
+    if sum((late_review, verification_view, nearby, late_views, distant_first)) > 1:
         raise ValueError('Choose one experimental planner')
+    if distant_first:
+        runs, files = planner_inputs(False, False, False, late_views=True)
+        return ({
+            'native-cpu-audit/coverage-4107/flight': 23,
+            'cpu-timing-audit/coverage-4107/flight': 22,
+            'queue-timing-audit/coverage-4107/flight': 25,
+            'late-views-audit/coverage-4107/flight': 20,
+            **runs,
+        }, [*files, Path('gazebo/assess_target_order.py')])
     if late_views:
         runs = {'clock-wake-audit/short/coverage-4107/flight': 23, **NEARBY_RUNS}
         return runs, [Path('gazebo/late_views.py'), Path('gazebo/inspect_verification_budget.py')]
@@ -47,12 +56,13 @@ def planner_flags(parser):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--late-review', action='store_true')
     mode.add_argument('--verification-view', action='store_true')
+    mode.add_argument('--distant-first', action='store_true')
     mode.add_argument('--late-views', action='store_true')
     mode.add_argument('--nearby', action='store_true')
 
 
-def install_mapper(library, above_floor, late_review=False, verification_view=False, nearby=False, late_views=False):
-    _, sources = planner_inputs(late_review, verification_view, nearby, late_views)
+def install_mapper(library, above_floor, late_review=False, verification_view=False, nearby=False, late_views=False, distant_first=False):
+    _, sources = planner_inputs(late_review, verification_view, nearby, late_views, distant_first)
     if sources and not above_floor:
         raise ValueError('Experimental planners require above-floor planning')
     worker.install_geometry(worker.load_geometry(library))
@@ -60,9 +70,10 @@ def install_mapper(library, above_floor, late_review=False, verification_view=Fa
     rear_seam.install()
     shared_verification.install()
     floor_junction.install()
-    if late_views:
+    if late_views or distant_first:
+        from functools import partial
         from gazebo.late_views import late_view_survey
-        gps_free_map.plan_survey = late_view_survey
+        gps_free_map.plan_survey = partial(late_view_survey, distant_first=True) if distant_first else late_view_survey
     elif nearby:
         from gazebo.nearby_exploration import nearby_survey
         gps_free_map.plan_survey = nearby_survey
@@ -78,8 +89,8 @@ def install_mapper(library, above_floor, late_review=False, verification_view=Fa
 
 
 def audit(name, root, library, above_floor=False, buffered=False, late_review=False,
-          verification_view=False, nearby=False, late_views=False):
-    install_mapper(library, above_floor, late_review, verification_view, nearby, late_views)
+          verification_view=False, nearby=False, late_views=False, distant_first=False):
+    install_mapper(library, above_floor, late_review, verification_view, nearby, late_views, distant_first)
     original = check_surface_seams.build_snapshot
     try:
         if buffered:
@@ -104,7 +115,7 @@ if __name__ == '__main__':
     parser.add_argument('library', type=Path)
     planner_flags(parser)
     args = parser.parse_args()
-    runs, extra = planner_inputs(args.late_review, args.verification_view, args.nearby, args.late_views)
+    runs, extra = planner_inputs(args.late_review, args.verification_view, args.nearby, args.late_views, args.distant_first)
     if extra and not args.above_floor:
         parser.error('experimental planners require --above-floor')
     args.root.mkdir()
@@ -128,7 +139,7 @@ if __name__ == '__main__':
     (args.root/'sources.json').write_text(json.dumps(pins, indent=2))
     with ProcessPoolExecutor(max_workers=4, max_tasks_per_child=1) as pool:
         jobs = [pool.submit(audit, name, args.root, args.library, args.above_floor, args.buffered,
-                            args.late_review, args.verification_view, args.nearby, args.late_views)
+                            args.late_review, args.verification_view, args.nearby, args.late_views, args.distant_first)
                 for name in names]
         results = [job.result() for job in as_completed(jobs)]
     if hashes(sources) != pins:

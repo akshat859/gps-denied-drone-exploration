@@ -999,6 +999,72 @@ python3 -m gazebo.assess_late_views --target-order "${trials[@]}"
 python3 -m gazebo.check_moving_views "${trials[@]}"
 ```
 
+## Distant-first simulation
+
+The simulator flag `--distant-first` includes the late-view rule. Use
+it with `--above-floor` in place of `--late-views`. The default planner
+is unchanged. The experiment first tries to fit two separate stops.
+Only when the near stop strands all remaining targets does it consider
+a longer trip with a predicted passing view in all 28 sensitivity cases.
+It ranks candidates by the smallest consecutive view count across the
+cases, then by additional target count and shorter onward distance.
+
+Only the current section is proposed. The distant endpoint and its
+target cells are retained for revalidation against fresh observations.
+The forecast is stored in `survey_passage_forecast`, with the near cells
+in `survey_passing_targets` and the previous proposal in
+`survey_original_goal_m`. A capture with the flag enabled can finish
+without exercising the rule. Check the snapshots for the forecast field.
+
+The replay and capture checkers pin the planner and forecast sources.
+Use a new replay directory for each mode after changing the checker.
+
+```bash
+python3 -m gazebo.check_floor_junction --above-floor --buffered --distant-first \
+  NEW_REPLAY_DIRECTORY \
+  output/gazebo/fast-mapping-audit-2026-12-09/_fast_mapping_geometry.cpython-312-x86_64-linux-gnu.so
+```
+
+Use those three flags with `gazebo.capture_floor_junction`,
+`--junction-replays NEW_REPLAY_DIRECTORY` and the matched
+`--short-switch` motion evidence. The local single-use launcher is
+`output/gazebo/distant-first-audit/coverage.py`. Preserve its output
+when preparing a fresh comparison.
+
+### Replay and fresh flight
+
+The source-pinned rebuild in `output/gazebo/distant-first-audit/full`
+passed all 676 checkpoints from 30 recordings. All 653 proposed routes
+passed their checks. Minimum extra reference clearance was 0.245 m,
+with no false-free cells. The comparison used the prior late-view
+replay for its 26 recordings and the captured maps for the four
+additional flights. Free, blocked and ever-free cells, scan history
+and reconfirmation data matched at every checkpoint.
+
+Only the native CPU trial's checkpoint 22 changed path. It proposed
+the first section to (7.25, 2.75, 0.75) m with a distant goal of
+(5.75, 6.25, 0.75) m. Its forecast reproduced the minimum of 17
+consecutive views across 28 cases. The short-switch recording retained
+the earlier two-stop decision. Later snapshots replay the original
+flight's observations.
+
+The separate fresh seed 4107 trial under
+`output/gazebo/distant-first-audit/coverage-4107` completed 24/24 sections
+and landed and disarmed without GPS fusion. It failed only the confirmed
+cell floor with 1,770/1,788 (98.99%), one below the required 1,771.
+There were 13 blocked and five unknown reference cells, zero false-free
+cells and zero unsafe proposals. Minimum extra path clearance was
+0.236 m and all 12,372 pose sends matched the flight log.
+
+No snapshot recorded a passing forecast. Checkpoint 21 retained a
+transit goal and 22–23 pursued conflicts. With one section left,
+checkpoint 24 had a single unvisited view within budget for the
+above-floor frontiers. It targeted (9, 0, 0), added eight confirmed
+cells and lost none. A useful next replay is to check earlier views
+of the unresolved cells near (8–10, 2, 0) and whether those views
+could preserve the final approach. The distant-first maneuver still
+needs a fresh flight that exercises it. The frozen series stays at 4/10.
+
 ## Reproduction
 
 Local evidence is under `output/gazebo/local-exploration-audit/`.
