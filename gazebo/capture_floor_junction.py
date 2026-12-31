@@ -35,7 +35,7 @@ def verify_timing(capture, enabled, interval=None):
 
 
 def verify_replays(root, args, config, above_floor=False, buffered=False, late_review=False,
-                   verification_view=False, nearby=False, timing=False, interval=None, late_views=False, distant_first=False):
+                   verification_view=False, nearby=False, timing=False, interval=None, late_views=False, distant_first=False, retained_shortcut=False):
     if not (args.shared_verification and args.rear_seam and args.native_mapping_geometry):
         raise ValueError('Requires the shared verification and rear seam configuration')
     evidence = base.verify_preflight(args, config)
@@ -49,7 +49,7 @@ def verify_replays(root, args, config, above_floor=False, buffered=False, late_r
         files.append(Path('gazebo/above_floor.py'))
     if buffered:
         files.append(Path('gazebo/beam_buffer.py'))
-    runs, extra = planner_inputs(late_review, verification_view, nearby, late_views, distant_first)
+    runs, extra = planner_inputs(late_review, verification_view, nearby, late_views, distant_first, retained_shortcut)
     files.extend(extra)
     if hashes(files) != json.loads(pins.read_text()):
         raise ValueError('Junction replay source mismatch')
@@ -76,6 +76,7 @@ class JunctionHover(base.CoverageHover):
     verification_view = False
     nearby = False
     late_views = False
+    retained_shortcut = False
     distant_first = False
 
     def fly_registered_leg(self, *args, **kwargs):
@@ -91,6 +92,8 @@ class JunctionHover(base.CoverageHover):
                 flags.append('--nearby')
             if self.late_views:
                 flags.append('--late-views')
+            if self.retained_shortcut:
+                flags.append('--retained-shortcut')
             if self.distant_first:
                 flags.append('--distant-first')
             if self.buffered:
@@ -143,7 +146,10 @@ def worker():
     distant_first = sys.argv[1:2] == ['--distant-first']
     if distant_first:
         sys.argv.pop(1)
-    install_mapper(library, above_floor, late_review, verification_view, nearby, late_views, distant_first)
+    retained_shortcut = sys.argv[1:2] == ['--retained-shortcut']
+    if retained_shortcut:
+        sys.argv.pop(1)
+    install_mapper(library, above_floor, late_review, verification_view, nearby, late_views, distant_first, retained_shortcut)
     if sys.argv[1:2] == ['--buffered']:
         return buffered_worker(sys.argv[2:])
     runpy.run_module('drone_inspection.registered_handoff', run_name='__main__')
@@ -159,7 +165,7 @@ elif __name__ == '__main__':
                         help='Use the instrumented 1 ms motion configuration')
     planner_flags(parser)
     options, remaining = parser.parse_known_args()
-    _, sources = planner_inputs(options.late_review, options.verification_view, options.nearby, options.late_views, options.distant_first)
+    _, sources = planner_inputs(options.late_review, options.verification_view, options.nearby, options.late_views, options.distant_first, options.retained_shortcut)
     if sources and not options.above_floor:
         parser.error('experimental planners require --above-floor')
     sys.argv[1:] = remaining
@@ -169,6 +175,7 @@ elif __name__ == '__main__':
     JunctionHover.verification_view = options.verification_view
     JunctionHover.nearby = options.nearby
     JunctionHover.late_views = options.late_views
+    JunctionHover.retained_shortcut = options.retained_shortcut
     JunctionHover.distant_first = options.distant_first
     extra = ('gazebo/above_floor.py',) if options.above_floor else ()
     if options.buffered:
@@ -178,9 +185,11 @@ elif __name__ == '__main__':
     protocol = dict(base.MISSION, floor_junction=True, above_floor=options.above_floor,
                             buffered=options.buffered, late_review=options.late_review,
                             verification_view=options.verification_view, nearby=options.nearby)
-    if options.distant_first:
+    if options.retained_shortcut:
+        protocol['retained_shortcut'] = True
+    if options.distant_first or options.retained_shortcut:
         protocol['distant_first'] = True
-    if options.late_views or options.distant_first:
+    if options.late_views or options.distant_first or options.retained_shortcut:
         protocol["late_views"] = True
     timing = options.timesync_phase_timing or options.short_switch
     if timing:
@@ -204,7 +213,7 @@ elif __name__ == '__main__':
               additional_logger_topics=('timesync_status',), coverage_leg=base.EAST_WALL_TRIAL,
               coverage_preflight=lambda args, config: verify_replays(
                   options.junction_replays, args, config, options.above_floor, options.buffered,
-                  options.late_review, options.verification_view, options.nearby, timing, interval, options.late_views, options.distant_first),
+                  options.late_review, options.verification_view, options.nearby, timing, interval, options.late_views, options.distant_first, options.retained_shortcut),
               additional_sources=extra + tuple('gazebo/'+name for name in (
                   'capture_floor_junction.py', 'floor_junction.py', 'check_floor_junction.py',
                   'capture_clocked_coverage.py', 'analyze_heading_startup.py', 'capture_clocked_hover.py',

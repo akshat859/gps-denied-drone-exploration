@@ -1103,8 +1103,8 @@ On the recorded checkpoint 11 map, the proposed origin had ten
 one-section views covering three final unknowns. One view covered
 both (11, 0, 0) and (11, 1, 0). Other views reached (8, 2, 0).
 The recorded origin had none. The comparison keeps the next map and
-visited list fixed. A different flight could change both. No live
-planner or acceptance criteria changed.
+visited list fixed. A different flight could change both. This offline
+comparison preceded the simulator integration below.
 
 To reproduce from the repository root in Bash, run the following
 against the saved flights with maps.
@@ -1163,3 +1163,26 @@ captured flight directory. For a new simulation use the same flags and
 heading, simulator and map inputs to `gazebo.capture_floor_junction`.
 The experimental flags are mutually exclusive. Regenerate matching
 replays for earlier options because the replay checker changed.
+
+## Retained shortcut in simulation
+
+`--retained-shortcut` includes the distant-first and late-view rules.
+It replaces a retained two-section exploration goal only when a
+one-section stop meets the visibility and clearance checks above.
+The new stop ends transit. Its predicted targets are recorded for
+planning, and only measured returns can change the map.
+
+The Series 02 preflight covered 724 checkpoints from 32 recordings.
+All 699 proposed routes passed the map, budget and independent geometry
+checks. Minimum extra clearance was 0.245 m. No false-free cells appeared.
+Free, blocked and ever-free sets, scan history and reconfirmation data
+matched the previous distant-first replay at 676 checkpoints and the
+original recordings at the 48 newly included checkpoints.
+
+The shortcut triggered once, at checkpoint 10 of distant-first 4107.
+Later replanning used the changed goal with the original recorded poses,
+so those later routes cannot predict a flight outcome. At checkpoint 18
+of floor correction 4108, the above-floor planner retained six targets
+instead of the original three. The offline alternative no longer met
+the target requirement. See [Series 02](reference-series-02.md) for
+the independent flight test.

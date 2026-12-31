@@ -2,73 +2,26 @@
 import argparse
 from collections import Counter
 import json
-import math
 from pathlib import Path
 
 from drone_inspection.frontier_3d import remaining_route_budget, unknown_frontiers
 from drone_inspection.gps_free_map import LIDAR_OFFSET, VIEW_RANGE_M
 from drone_inspection.multilevel import free_voxels, read_room
 from drone_inspection.registered_handoff import (
-    ROUTE_BUDGET_M, handoff_files, leg_envelope_confirmed, route_segments,
+    ROUTE_BUDGET_M, handoff_files, leg_envelope_confirmed,
 )
 from drone_inspection.vertical_trial import clearance_bound
-from gazebo.assess_target_order import passage
+from gazebo.retained_shortcut import alternative, eligible
 from gazebo.inspect_frontier_access import distances, viewpoint_model
-from gazebo.late_views import route
-
-
-def eligible(snapshot, sections):
-    if (sections < 2 or snapshot.get('survey_kind') != 'unknown'
-            or not snapshot.get('survey_goal_retained') or not snapshot.get('survey_transit')
-            or snapshot.get('survey_resume') or not snapshot.get('path_m')):
-        return False
-    distance = snapshot['survey_full_route_distance_m']
-    return ROUTE_BUDGET_M < distance <= remaining_route_budget(
-        snapshot['position_m'], 2, ROUTE_BUDGET_M) + 1e-9
 
 
 def choose(snapshot, request):
     """Keep the retained targets at rest and check displaced views in motion."""
     start = tuple(snapshot['position_m'])
-    goal = tuple(snapshot['survey_goal_m'])
     waypoint = tuple(snapshot['path_m'][-1])
-    selected = set(map(tuple, snapshot['survey_target_voxels']))
     free, hits = (set(map(tuple, snapshot[k])) for k in ('free', 'blocked'))
-    grid = free - hits
-    targets = {c for c in unknown_frontiers(free, hits) if c[2] >= 0}
-    if not selected or not selected <= targets:
-        return None
-    model = viewpoint_model(snapshot, request)
-
-    def visible(point, cells):
-        return model.visible(point, cells, grid, VIEW_RANGE_M, LIDAR_OFFSET[2])
-
-    previous = selected | visible(goal, targets) | visible(waypoint, targets)
-    excluded = set(map(tuple, request['visited_goals']))
-    limit = remaining_route_budget(start, 1, ROUTE_BUDGET_M)
-    choices = []
-    for point, distance in distances(start, free, hits, limit, excluded).items():
-        seen = visible(point, targets)
-        if not selected <= seen or not seen - previous:
-            continue
-        path = route_segments(route(start, point, free, hits, limit))
-        if not path or not leg_envelope_confirmed(path, grid):
-            continue
-        if not math.isclose(distance, sum(map(math.dist, path, path[1:]))):
-            raise ValueError('Route reconstruction mismatch')
-        passing = []
-        for cell in sorted(previous - seen):
-            result = passage(path, lambda p: visible(p, {cell}))
-            if not result['minimum_count']:
-                break
-            passing.append(dict(cell=cell, **result))
-        else:
-            choices.append(dict(point=point, path=path, distance_m=distance,
-                                original_m=snapshot['survey_full_route_distance_m'],
-                                retained=sorted(selected), passing=passing,
-                                added=sorted(seen - previous)))
-    return min(choices, key=lambda c: (-len(c['added']), len(c['passing']),
-                                       c['distance_m'], c['point']), default=None)
+    return alternative(start, free, hits, snapshot, waypoint, set(map(tuple, request['visited_goals'])),
+                       viewpoint_model(snapshot, request).visible)
 
 
 def followup(start, snapshot, request, missed):

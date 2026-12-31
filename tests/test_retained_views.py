@@ -3,6 +3,10 @@ import unittest
 from unittest.mock import patch
 
 from gazebo.assess_retained_views import choose, eligible
+from gazebo.check_floor_junction import planner_inputs
+from gazebo.retained_shortcut import (
+    ENVELOPE_RADIUS_M, LIDAR_OFFSET, ROUTE_BUDGET_M, VIEW_RANGE_M, shortcut_survey,
+)
 
 
 class RetainedViewTests(unittest.TestCase):
@@ -46,3 +50,36 @@ class RetainedViewTests(unittest.TestCase):
         for change in (dict(survey_kind='conflicts'), dict(survey_goal_retained=False),
                        dict(survey_full_route_distance_m=5.51), dict(survey_resume=True)):
             self.assertFalse(eligible(dict(self.snapshot, **change), 3))
+
+    def test_live_shortcut_only_changes_the_plan(self):
+        snapshot = self.snapshot
+        free = set(snapshot['free'])
+        original = ('ok', snapshot['path_m'], snapshot)
+        def predict(point, cells, *_):
+            return cells & ({self.selected, self.extra} if point == self.near else {self.selected})
+
+        def run(limit, visited=()):
+            return shortcut_survey(snapshot['position_m'], free, set(), ROUTE_BUDGET_M,
+                                   ENVELOPE_RADIUS_M, max_goal_distance_m=limit,
+                                   view_range_m=VIEW_RANGE_M, sensor_height_m=LIDAR_OFFSET[2],
+                                   excluded_goals=visited, view_model=predict)
+
+        with patch('gazebo.retained_shortcut.late_view_survey', return_value=original) as base:
+            _, path, survey = run(6)
+            self.assertTrue(base.call_args.kwargs['distant_first'])
+            self.assertEqual(path[-1], self.near)
+            self.assertFalse(survey['survey_goal_retained'] or survey['survey_transit'])
+            self.assertEqual(survey['survey_shortcut_original_goal_m'], self.goal)
+            self.assertEqual(survey['survey_target_voxels'], [self.extra, self.selected])
+            self.assertEqual(free, set(snapshot['free']))
+            self.assertIs(run(3), original)
+            self.assertIs(run(6, [self.near]), original)
+
+    def test_replay_inputs_extend_distant_first(self):
+        runs, files = planner_inputs(False, False, False, retained_shortcut=True)
+        previous, sources = planner_inputs(False, False, False, distant_first=True)
+        self.assertEqual(sum(runs.values()) - sum(previous.values()), 48)
+        self.assertEqual(files[:-1], sources)
+        self.assertEqual(files[-1].name, 'retained_shortcut.py')
+        with self.assertRaises(ValueError):
+            planner_inputs(False, False, False, distant_first=True, retained_shortcut=True)

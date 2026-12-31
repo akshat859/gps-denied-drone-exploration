@@ -24,6 +24,14 @@ with the long-term goal of building a supervised physical prototype.
 The primary simulation benchmark contains 1,788 reference
 free-space voxels, each measuring 0.5 m along each axis.
 
+**Stage 4 remains open.** [Series 02](docs/reference-series-02.md)
+qualified 0/10 flights, down from 4/10 in
+[Series 01](docs/reference-series-01.md). Both completed 24 sections
+on seven flights. Every full flight in Series 02 missed the 1,771-cell
+minimum by 3–20 cells. Keep Series 01 as the reference configuration.
+
+The flight metrics below describe the first qualifying simulation.
+
 | Metric | Result |
 |---|---:|
 | Historical confirmed coverage | 99.83% |
@@ -33,7 +41,7 @@ free-space voxels, each measuring 0.5 m along each axis.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 480 |
+| Regression tests passing | 484 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -42,8 +50,7 @@ three cells. In the [ten-trial repeatability study](docs/reference-series-01.md)
 four flights qualified and seven completed all 24 sections. All ten
 landed and disarmed with zero false-free cells and zero unsafe proposals.
 The ten-of-ten repeatability requirement remains open.
-**The 4/10 result belongs to series 01.** No later configuration has
-completed a new ten-seed series. Run `python3 -m gazebo.report_repeatability`
+Run `python3 -m gazebo.report_repeatability output/gazebo/reference-series-02`
 to [check the planned trials and separate experiments](docs/reference-series-01.md#reading-the-score).
 
 An [experimental wall–floor correction](docs/floor-junction.md) recovered
@@ -77,7 +84,7 @@ nine replay decisions. Neither initial flight selected a substitute.
 Seed 4103 finished one cell short and 4105 stopped on a clock check.
 A [traced repeat of 4105](docs/nearby-exploration.md#traced-repeat-of-4105)
 used two nearby waypoints and qualified with 1,777/1,788 cells (99.38%).
-This is one passing comparison flight. The frozen series remains at 4/10.
+This passing comparison flight is outside both frozen series.
 The [buffered control](docs/nearby-exploration.md#traced-buffered-control)
 confirmed all 13 forecast additions before a clock rejection in section 22.
 Nearby exploration remains opt-in.
@@ -104,7 +111,7 @@ reproduced that stop in replay. A fresh 4107 flight stopped on a clock
 gap after 19 sections, before the planner could use the rule.
 A [repeat with PX4 queue sampling](docs/nearby-exploration.md#px4-queue-timing-on-4107)
 passed all 24 sections with 1,774 confirmed cells. The late-view rule
-was unused. The frozen series stays at 4/10.
+was unused. This comparison is outside both frozen series.
 The [full-flight timing analysis](docs/nearby-exploration.md#voter-pauses-across-4107-flights)
 found substantial CPU wait in two of the repeat's 12 long voter pauses.
 The [CPU timing comparison](docs/nearby-exploration.md#cpu-timing-on-4107)
