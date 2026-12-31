@@ -25,9 +25,20 @@ NEARBY_RUNS = {
 }
 
 
-def planner_inputs(late_review, verification_view, nearby, late_views=False, distant_first=False, retained_shortcut=False):
-    if sum((late_review, verification_view, nearby, late_views, distant_first, retained_shortcut)) > 1:
+def planner_inputs(late_review, verification_view, nearby, late_views=False, distant_first=False, retained_shortcut=False, calibration=None):
+    if sum((late_review, verification_view, nearby, late_views, distant_first, retained_shortcut, calibration is not None)) > 1:
         raise ValueError('Choose one experimental planner')
+    if calibration is not None:
+        if calibration not in ('level_ray', 'calibrated_corners'):
+            raise ValueError('Unknown inspection calibration')
+        runs, files = planner_inputs(False, False, False, retained_shortcut=True)
+        # Seed 4101 stopped before the first map.
+        counts = (25, 19, 25, 12, 25, 25, 25, 25, 25)
+        recent = {f'reference-series-02/{seed}/flight': n
+                  for seed, n in enumerate(counts, 4102)}
+        recent['azimuth-corner-audit/coverage-4108/flight'] = 20
+        module = 'level_ray' if calibration == 'level_ray' else 'azimuth_corner'
+        return ({**recent, **runs}, [*files, Path('gazebo') / (module + '.py')])
     if retained_shortcut:
         runs, files = planner_inputs(False, False, False, distant_first=True)
         return ({
@@ -63,14 +74,16 @@ def planner_flags(parser):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--late-review', action='store_true')
     mode.add_argument('--verification-view', action='store_true')
+    mode.add_argument('--level-ray', dest='calibration', action='store_const', const='level_ray')
+    mode.add_argument('--calibrated-corners', dest='calibration', action='store_const', const='calibrated_corners')
     mode.add_argument('--retained-shortcut', action='store_true')
     mode.add_argument('--distant-first', action='store_true')
     mode.add_argument('--late-views', action='store_true')
     mode.add_argument('--nearby', action='store_true')
 
 
-def install_mapper(library, above_floor, late_review=False, verification_view=False, nearby=False, late_views=False, distant_first=False, retained_shortcut=False):
-    _, sources = planner_inputs(late_review, verification_view, nearby, late_views, distant_first, retained_shortcut)
+def install_mapper(library, above_floor, late_review=False, verification_view=False, nearby=False, late_views=False, distant_first=False, retained_shortcut=False, calibration=None):
+    _, sources = planner_inputs(late_review, verification_view, nearby, late_views, distant_first, retained_shortcut, calibration)
     if sources and not above_floor:
         raise ValueError('Experimental planners require above-floor planning')
     worker.install_geometry(worker.load_geometry(library))
@@ -78,7 +91,13 @@ def install_mapper(library, above_floor, late_review=False, verification_view=Fa
     rear_seam.install()
     shared_verification.install()
     floor_junction.install()
-    if retained_shortcut:
+    if calibration == 'level_ray':
+        from gazebo import level_ray
+        level_ray.install()
+    elif calibration == 'calibrated_corners':
+        from gazebo import azimuth_corner
+        azimuth_corner.install()
+    if retained_shortcut or calibration:
         from gazebo.retained_shortcut import shortcut_survey
         gps_free_map.plan_survey = shortcut_survey
     elif late_views or distant_first:
@@ -100,8 +119,8 @@ def install_mapper(library, above_floor, late_review=False, verification_view=Fa
 
 
 def audit(name, root, library, above_floor=False, buffered=False, late_review=False,
-          verification_view=False, nearby=False, late_views=False, distant_first=False, retained_shortcut=False):
-    install_mapper(library, above_floor, late_review, verification_view, nearby, late_views, distant_first, retained_shortcut)
+          verification_view=False, nearby=False, late_views=False, distant_first=False, retained_shortcut=False, calibration=None):
+    install_mapper(library, above_floor, late_review, verification_view, nearby, late_views, distant_first, retained_shortcut, calibration)
     original = check_surface_seams.build_snapshot
     try:
         if buffered:
@@ -126,7 +145,7 @@ if __name__ == '__main__':
     parser.add_argument('library', type=Path)
     planner_flags(parser)
     args = parser.parse_args()
-    runs, extra = planner_inputs(args.late_review, args.verification_view, args.nearby, args.late_views, args.distant_first, args.retained_shortcut)
+    runs, extra = planner_inputs(args.late_review, args.verification_view, args.nearby, args.late_views, args.distant_first, args.retained_shortcut, args.calibration)
     if extra and not args.above_floor:
         parser.error('experimental planners require --above-floor')
     args.root.mkdir()
@@ -150,7 +169,7 @@ if __name__ == '__main__':
     (args.root/'sources.json').write_text(json.dumps(pins, indent=2))
     with ProcessPoolExecutor(max_workers=4, max_tasks_per_child=1) as pool:
         jobs = [pool.submit(audit, name, args.root, args.library, args.above_floor, args.buffered,
-                            args.late_review, args.verification_view, args.nearby, args.late_views, args.distant_first, args.retained_shortcut)
+                            args.late_review, args.verification_view, args.nearby, args.late_views, args.distant_first, args.retained_shortcut, args.calibration)
                 for name in names]
         results = [job.result() for job in as_completed(jobs)]
     if hashes(sources) != pins:

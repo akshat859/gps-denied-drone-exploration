@@ -30,6 +30,11 @@ qualified 0/10 flights, down from 4/10 in
 on seven flights. Every full flight in Series 02 missed the 1,771-cell
 minimum by 3–20 cells. Keep Series 01 as the reference configuration.
 
+A fresh [calibrated LiDAR comparison](docs/inspection-pixel-calibration.md)
+on seed 4108 qualified with 24/24 sections and 1,776 confirmed cells
+(99.33%). It recorded zero false-free cells and zero unsafe proposals.
+This is a single flight outside both frozen series.
+
 The flight metrics below describe the first qualifying simulation.
 
 | Metric | Result |
@@ -41,7 +46,7 @@ The flight metrics below describe the first qualifying simulation.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 484 |
+| Regression tests passing | 492 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
