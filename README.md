@@ -24,16 +24,16 @@ with the long-term goal of building a supervised physical prototype.
 The primary simulation benchmark contains 1,788 reference
 free-space voxels, each measuring 0.5 m along each axis.
 
-**Stage 4 remains open.** [Series 02](docs/reference-series-02.md)
-qualified 0/10 flights, down from 4/10 in
-[Series 01](docs/reference-series-01.md). Both completed 24 sections
-on seven flights. Every full flight in Series 02 missed the 1,771-cell
-minimum by 3–20 cells. Keep Series 01 as the reference configuration.
+**Stage 4 remains open.** [Series 03](docs/reference-series-03.md)
+qualified 4/10 flights, up from 0/10 in [Series 02](docs/reference-series-02.md)
+and tied with [Series 01](docs/reference-series-01.md). Seven flights
+completed all 24 sections. Three missed the 1,771-cell minimum and
+three others stopped on clock checks. The goal is 10/10.
 
 A fresh [calibrated LiDAR comparison](docs/inspection-pixel-calibration.md)
 on seed 4108 qualified with 24/24 sections and 1,776 confirmed cells
 (99.33%). It recorded zero false-free cells and zero unsafe proposals.
-This is a single flight outside both frozen series.
+This pilot is separate from the fresh 4108 flight in Series 03.
 
 The flight metrics below describe the first qualifying simulation.
 
@@ -46,7 +46,7 @@ The flight metrics below describe the first qualifying simulation.
 | Minimum extra clearance | 0.236 m |
 | Maximum path error | 0.017 m |
 | Median mapping and planning time | 26.71 s |
-| Regression tests passing | 492 |
+| Regression tests passing | 494 |
 
 The [first qualifying simulation](docs/route-cost-2026-12-20.md)
 completed all 24 sections and passed the sensing, timing, clearance
@@ -55,7 +55,7 @@ three cells. In the [ten-trial repeatability study](docs/reference-series-01.md)
 four flights qualified and seven completed all 24 sections. All ten
 landed and disarmed with zero false-free cells and zero unsafe proposals.
 The ten-of-ten repeatability requirement remains open.
-Run `python3 -m gazebo.report_repeatability output/gazebo/reference-series-02`
+Run `python3 -m gazebo.report_repeatability output/gazebo/reference-series-03`
 to [check the planned trials and separate experiments](docs/reference-series-01.md#reading-the-score).
 
 An [experimental wall–floor correction](docs/floor-junction.md) recovered
@@ -89,7 +89,7 @@ nine replay decisions. Neither initial flight selected a substitute.
 Seed 4103 finished one cell short and 4105 stopped on a clock check.
 A [traced repeat of 4105](docs/nearby-exploration.md#traced-repeat-of-4105)
 used two nearby waypoints and qualified with 1,777/1,788 cells (99.38%).
-This passing comparison flight is outside both frozen series.
+This passing comparison flight is outside the frozen series.
 The [buffered control](docs/nearby-exploration.md#traced-buffered-control)
 confirmed all 13 forecast additions before a clock rejection in section 22.
 Nearby exploration remains opt-in.
@@ -116,7 +116,7 @@ reproduced that stop in replay. A fresh 4107 flight stopped on a clock
 gap after 19 sections, before the planner could use the rule.
 A [repeat with PX4 queue sampling](docs/nearby-exploration.md#px4-queue-timing-on-4107)
 passed all 24 sections with 1,774 confirmed cells. The late-view rule
-was unused. This comparison is outside both frozen series.
+was unused. This comparison is outside the frozen series.
 The [full-flight timing analysis](docs/nearby-exploration.md#voter-pauses-across-4107-flights)
 found substantial CPU wait in two of the repeat's 12 long voter pauses.
 The [CPU timing comparison](docs/nearby-exploration.md#cpu-timing-on-4107)
