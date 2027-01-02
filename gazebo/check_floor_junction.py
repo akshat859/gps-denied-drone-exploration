@@ -28,6 +28,18 @@ NEARBY_RUNS = {
 def planner_inputs(late_review, verification_view, nearby, late_views=False, distant_first=False, retained_shortcut=False, calibration=None):
     if sum((late_review, verification_view, nearby, late_views, distant_first, retained_shortcut, calibration is not None)) > 1:
         raise ValueError('Choose one experimental planner')
+    if calibration == 'cross_check':
+        runs, files = planner_inputs(False, False, False, calibration='calibrated_corners')
+        # 4101 stopped before the first handoff in Series 03.
+        counts = (25, 25, 1, 25, 25, 25, 25, 25, 4)
+        return ({
+            'without-cpu0-audit/coverage-4104/flight': 24,
+            'without-cpu0-audit/coverage-4101/flight': 25,
+            'without-cpu0-audit/coverage-4110/flight': 25,
+            'calibrated-corners-audit/coverage-4108/flight': 25,
+            **{f'reference-series-03/{seed}/flight': n for seed, n in enumerate(counts, 4102)},
+            **runs,
+        }, [*files, Path('gazebo/cross_check.py')])
     if calibration is not None:
         if calibration not in ('level_ray', 'calibrated_corners'):
             raise ValueError('Unknown inspection calibration')
@@ -76,6 +88,7 @@ def planner_flags(parser):
     mode.add_argument('--verification-view', action='store_true')
     mode.add_argument('--level-ray', dest='calibration', action='store_const', const='level_ray')
     mode.add_argument('--calibrated-corners', dest='calibration', action='store_const', const='calibrated_corners')
+    mode.add_argument('--cross-check', dest='calibration', action='store_const', const='cross_check')
     mode.add_argument('--retained-shortcut', action='store_true')
     mode.add_argument('--distant-first', action='store_true')
     mode.add_argument('--late-views', action='store_true')
@@ -94,10 +107,13 @@ def install_mapper(library, above_floor, late_review=False, verification_view=Fa
     if calibration == 'level_ray':
         from gazebo import level_ray
         level_ray.install()
-    elif calibration == 'calibrated_corners':
+    elif calibration in ('calibrated_corners', 'cross_check'):
         from gazebo import azimuth_corner
         azimuth_corner.install()
-    if retained_shortcut or calibration:
+    if calibration == 'cross_check':
+        from gazebo.cross_check import cross_check_survey
+        gps_free_map.plan_survey = cross_check_survey
+    elif retained_shortcut or calibration:
         from gazebo.retained_shortcut import shortcut_survey
         gps_free_map.plan_survey = shortcut_survey
     elif late_views or distant_first:

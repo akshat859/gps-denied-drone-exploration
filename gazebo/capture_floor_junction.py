@@ -153,7 +153,7 @@ def worker():
     if retained_shortcut:
         sys.argv.pop(1)
     calibration = None
-    if sys.argv[1:2] in (['--level-ray'], ['--calibrated-corners']):
+    if sys.argv[1:2] in (['--level-ray'], ['--calibrated-corners'], ['--cross-check']):
         calibration = sys.argv.pop(1)[2:].replace('-', '_')
     install_mapper(library, above_floor, late_review, verification_view, nearby, late_views, distant_first, retained_shortcut, calibration)
     if sys.argv[1:2] == ['--buffered']:
@@ -194,6 +194,8 @@ elif __name__ == '__main__':
                             verification_view=options.verification_view, nearby=options.nearby)
     if options.calibration:
         protocol[options.calibration] = True
+    if options.calibration == 'cross_check':
+        protocol['calibrated_corners'] = True
     if options.retained_shortcut or options.calibration:
         protocol['retained_shortcut'] = True
     if options.distant_first or options.retained_shortcut or options.calibration:
